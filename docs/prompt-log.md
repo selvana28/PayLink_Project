@@ -1,0 +1,5 @@
+# Prompt Log – Phase 1
+
+| Date | Author | Stage | Tool and model | Prompt | Summary of answer | Verdict (accepted, fixed, rejected) and why |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-11-24 | [Your Name] | Design (Use Case Diagram) | Gemini | Review my initial PayLink use case diagrams against the requirements pack (28 user stories and 8 hard cases) and generate corrected PlantUML source files for Payments/Wallet and Administration/Operations. | Identified arrow direction errors and missing links in the initial draft, then generated two clean PlantUML use case diagrams (`use-case-payments-wallet.puml` and `use-case-admin-operations.puml`). | **Fixed**: Corrected `<<include>>` and `<<extend>>` arrow directions from the initial version, linked Agent to Top Up Wallet (agent cash), separated failed-payment hold release from completed-payment refund requests, and eliminated crossing lines. |
