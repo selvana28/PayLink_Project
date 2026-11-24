@@ -16,6 +16,7 @@ rectangle "PayLink System - Payments & Wallet" {
   usecase "Bill Inquiry" as UC_Inquiry
   usecase "Calculate Fees" as UC_CalcFee
   usecase "Pay Bill" as UC_Pay
+  usecase "Receive Payment Callback" as UC_CB
   usecase "Check Fraud & Limit Rules" as UC_Fraud
   usecase "Hold Funds" as UC_Hold
   usecase "Apply Agent Commission" as UC_Commission
@@ -41,6 +42,7 @@ Agent --> UC_Pay
 ' Biller & Notification external interactions
 UC_Inquiry -- Biller
 UC_Pay -- Biller
+UC_CB -- Biller
 UC_Notify -- NotifProvider
 
 ' <<include>> relationships (Base ..> Included)
