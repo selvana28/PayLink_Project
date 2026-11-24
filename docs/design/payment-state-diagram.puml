@@ -1,0 +1,43 @@
+@startuml
+title PayLink - Payment State Diagram (Phase 1)
+skinparam state {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+  ArrowColor #222222
+  FontSize 12
+}
+skinparam linetype polyline
+top to bottom direction
+
+[*] --> INITIATED : Payment request submitted\n(after idempotency check)
+
+INITIATED --> REJECTED : Fraud / limit / balance check failed\n(no funds held)
+INITIATED --> FUNDS_HELD : Checks passed &\navailable funds held (Ledger HOLD)
+
+FUNDS_HELD --> SENT_TO_BILLER : Biller adapter invoked\n(funds remain held)
+
+SENT_TO_BILLER --> COMPLETED : Immediate confirmation\n(e.g., ElectroCo) or async success callback\n(Ledger CHARGE + FEE_INCOME + COMMISSION)
+SENT_TO_BILLER --> FAILED : Biller explicit error / rejection\nor async failure callback
+SENT_TO_BILLER --> UNKNOWN : Timeout (>10s) or\nambiguous response (funds stay held)
+
+UNKNOWN --> COMPLETED : Retry or reconciliation\nconfirms payment succeeded
+UNKNOWN --> FAILED : Retry or reconciliation\nconfirms payment failed / not found
+
+note right of UNKNOWN
+  No automatic refund while UNKNOWN.
+  Retries at 1m, 5m, 15m;
+  if unresolved, awaits reconciliation.
+end note
+
+FAILED --> REFUNDED : Hold released to wallet\n(Ledger RELEASE) + customer SMS
+
+COMPLETED --> [*]
+
+note bottom of COMPLETED
+  Final state. A customer refund is a separate RefundRequest
+  (reversing ledger entries); the payment stays COMPLETED.
+end note
+
+REJECTED --> [*]
+REFUNDED --> [*]
+@enduml
