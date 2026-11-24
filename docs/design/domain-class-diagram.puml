@@ -19,11 +19,6 @@ enum VerificationLevel {
   VERIFIED
 }
 
-enum AccountStatus {
-  ACTIVE
-  BLOCKED
-}
-
 enum BlockReasonType {
   MANUAL
   VELOCITY
@@ -44,6 +39,17 @@ enum LedgerEntryType {
   COMMISSION
   REFUND
   REVERSAL
+}
+
+enum BalanceBucket {
+  AVAILABLE
+  HELD
+}
+
+enum FeeType {
+  FIXED
+  PERCENTAGE
+  TIERED
 }
 
 enum BillerStatus {
@@ -107,7 +113,6 @@ class User {
   - phoneNumber : String
   - role : UserRole
   - verificationLevel : VerificationLevel
-  - status : AccountStatus
   - createdAt : Instant
 }
 
@@ -132,6 +137,7 @@ class Wallet {
 class LedgerEntry {
   - id : UUID
   - entryType : LedgerEntryType
+  - balanceBucket : BalanceBucket
   - amount : BigDecimal
   - idempotencyKey : String
   - description : String
@@ -144,6 +150,7 @@ class Biller {
   - code : String
   - name : String
   - status : BillerStatus
+  - promoFeeZero : Boolean
   - promotionStart : Instant
   - promotionEnd : Instant
   + isPromotionActive(at : Instant) : Boolean
@@ -155,9 +162,19 @@ class BillerService {
   - category : ServiceCategory
   - minAmount : BigDecimal
   - maxAmount : BigDecimal
+  - feeType : FeeType
+  - feeValue : BigDecimal
+  - minFee : BigDecimal
   - requiredFieldsSchema : String
   - supportsLiveInquiry : Boolean
   - status : BillerStatus
+}
+
+class FeeTier {
+  - id : UUID
+  - tierOrder : Integer
+  - maxAmountThreshold : BigDecimal
+  - tierFee : BigDecimal
 }
 
 ' ==================== PAYMENT PROCESSING ====================
@@ -166,14 +183,17 @@ class Payment {
   - reference : String
   - idempotencyKey : String
   - payloadHash : String
+  - idempotencyExpiresAt : Instant
   - customerInputData : String
   - billAmount : BigDecimal
   - feeAmount : BigDecimal
   - totalAmount : BigDecimal
   - commissionAmount : BigDecimal
   - status : PaymentStatus
+  - failureReason : String
   - billerReceiptRef : String
   - retryCount : Integer
+  - nextRetryAt : Instant
   - createdAt : Instant
   - updatedAt : Instant
 }
@@ -251,6 +271,7 @@ User "1" -- "0..*" AccountBlock : imposed by (Support) >
 Wallet "1" *-- "0..*" LedgerEntry : records >
 
 Biller "1" *-- "1..*" BillerService : offers >
+BillerService "1" *-- "0..*" FeeTier : defines tiers >
 
 User "1" -- "0..*" Payment : initiates (Customer) >
 User "0..1" -- "0..*" Payment : facilitates (Agent) >
