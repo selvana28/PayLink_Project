@@ -1,0 +1,46 @@
+@startuml
+title PayLink - Sequence Diagram: Refund a Failed Payment
+autonumber
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+
+participant "Failure Trigger\n(Biller/Callback/Retry/Recon)" as Trigger
+participant "Payment / Refund\nService" as PaymentSvc
+participant "Wallet & Ledger\nService" as LedgerSvc
+participant "Audit &\nNotification Svc" as AuditNotifSvc
+actor Customer
+database "PayLink DB" as DB
+
+Trigger -> PaymentSvc : Payment transitioned to FAILED\n(biller error / async failure / retry / recon)
+
+PaymentSvc -> DB : Load Payment & related HOLD entry
+DB --> PaymentSvc : Payment & HOLD details
+
+alt Valid FAILED payment with active HOLD
+  PaymentSvc -> LedgerSvc : Release held funds (LedgerEntryType.RELEASE)
+  LedgerSvc -> DB : Insert RELEASE ledger entry
+  DB --> LedgerSvc : Ledger entry recorded
+
+  PaymentSvc -> DB : Update Payment status to REFUNDED\n& record PaymentTransition (FAILED -> REFUNDED)
+  DB --> PaymentSvc : Payment updated
+
+  PaymentSvc ->> AuditNotifSvc : Record AuditLog & trigger async refund SMS
+  note right of AuditNotifSvc
+    Async notification: if SMS provider is down,
+    refund is not blocked; retries up to 3 times,
+    then marked UNDELIVERED.
+  end note
+  AuditNotifSvc -> DB : Persist AuditLog & Notification status
+  AuditNotifSvc --> Customer : Send SMS with failure reason & refund confirmation
+
+else Payment is in UNKNOWN state
+  PaymentSvc -> DB : Record AuditLog (refund blocked: payment is UNKNOWN)
+  note over PaymentSvc, DB
+    No automatic refund while UNKNOWN;
+    held funds remain untouched.
+  end note
+
+else Invalid state or already refunded / no active HOLD
+  PaymentSvc -> DB : Record AuditLog (rejected/duplicate refund attempt)
+end
+@enduml
