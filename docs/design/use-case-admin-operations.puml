@@ -1,0 +1,52 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+actor "Admin" as Admin
+actor "Support Employee" as Support
+actor "Auditor" as Auditor
+actor "System Scheduler" as Scheduler
+actor "Biller System" as Biller
+actor "Notification Provider" as NotifProvider
+
+rectangle "PayLink System - Administration & Operations" {
+  usecase "Upgrade Customer Verification" as UC_Upgrade
+  usecase "Manage Billers & Services" as UC_ManageBillers
+  usecase "Manage Fees & Limits" as UC_ManageConfig
+  usecase "View Daily Totals" as UC_DailyTotals
+
+  usecase "Search Payment History" as UC_SearchPay
+  usecase "Block / Unblock Account" as UC_BlockAcc
+  usecase "Approve / Reject Refund Request" as UC_DecideRefund
+  usecase "Run Reconciliation & Review Differences" as UC_Reconcile
+
+  usecase "Retry Unknown Payments" as UC_RetryPay
+  usecase "Retry Failed Notifications" as UC_RetryNotif
+  usecase "View Audit Log" as UC_AuditLog
+}
+
+' Admin interactions
+Admin --> UC_Upgrade
+Admin --> UC_ManageBillers
+Admin --> UC_ManageConfig
+Admin --> UC_DailyTotals
+
+' Support interactions
+Support --> UC_SearchPay
+Support --> UC_BlockAcc
+Support --> UC_DecideRefund
+Support --> UC_Reconcile
+
+' Auditor interactions
+Auditor --> UC_AuditLog
+
+' Scheduler & external interactions
+Scheduler --> UC_Reconcile
+Scheduler --> UC_RetryPay
+Scheduler --> UC_RetryNotif
+
+UC_Reconcile -- Biller
+UC_RetryPay -- Biller
+UC_RetryNotif -- NotifProvider
+@enduml

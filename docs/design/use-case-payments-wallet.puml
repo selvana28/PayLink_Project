@@ -1,0 +1,55 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+skinparam shadowing false
+
+actor "Customer" as Customer
+actor "Agent" as Agent
+actor "Biller System" as Biller
+actor "Notification Provider" as NotifProvider
+
+rectangle "PayLink System - Payments & Wallet" {
+  usecase "Register Account" as UC_Reg
+  usecase "View Wallet Balance & History" as UC_WalletView
+  usecase "Top Up Wallet" as UC_TopUp
+  usecase "View Biller Catalog" as UC_Catalog
+  usecase "Bill Inquiry" as UC_Inquiry
+  usecase "Calculate Fees" as UC_CalcFee
+  usecase "Pay Bill" as UC_Pay
+  usecase "Check Fraud & Limit Rules" as UC_Fraud
+  usecase "Hold Funds" as UC_Hold
+  usecase "Apply Agent Commission" as UC_Commission
+  usecase "Release Hold / Refund Failed Payment" as UC_RefundFailed
+  usecase "Request Refund (Completed Payment)" as UC_ReqRefund
+  usecase "Send Notifications" as UC_Notify
+}
+
+' Customer interactions
+Customer --> UC_Reg
+Customer --> UC_WalletView
+Customer --> UC_TopUp
+Customer --> UC_Catalog
+Customer --> UC_Inquiry
+Customer --> UC_Pay
+Customer --> UC_ReqRefund
+
+' Agent interactions
+Agent --> UC_TopUp
+Agent --> UC_Inquiry
+Agent --> UC_Pay
+
+' Biller & Notification external interactions
+UC_Inquiry -- Biller
+UC_Pay -- Biller
+UC_Notify -- NotifProvider
+
+' <<include>> relationships (Base ..> Included)
+UC_Inquiry ..> UC_CalcFee : <<include>>
+UC_Pay ..> UC_Fraud : <<include>>
+UC_Pay ..> UC_Hold : <<include>>
+UC_Pay ..> UC_Notify : <<include>>
+
+' <<extend>> relationships (Extending ..> Base)
+UC_Commission ..> UC_Pay : <<extend>>\n[agent & completed]
+UC_RefundFailed ..> UC_Pay : <<extend>>\n[payment failed]
+@enduml
