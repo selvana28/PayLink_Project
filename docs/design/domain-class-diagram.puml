@@ -1,0 +1,269 @@
+@startuml
+title PayLink - Domain Class Diagram (Phase 1)
+skinparam classAttributeIconSize 0
+skinparam linetype polyline
+skinparam nodesep 45
+skinparam ranksep 55
+top to bottom direction
+
+' ==================== ENUMS ====================
+enum UserRole {
+  CUSTOMER
+  AGENT
+  ADMIN
+  SUPPORT
+}
+
+enum VerificationLevel {
+  BASIC
+  VERIFIED
+}
+
+enum AccountStatus {
+  ACTIVE
+  BLOCKED
+}
+
+enum BlockReasonType {
+  MANUAL
+  VELOCITY
+}
+
+enum WalletType {
+  CUSTOMER
+  AGENT
+  PAYLINK_REVENUE
+}
+
+enum LedgerEntryType {
+  TOP_UP
+  HOLD
+  RELEASE
+  CHARGE
+  FEE_INCOME
+  COMMISSION
+  REFUND
+  REVERSAL
+}
+
+enum BillerStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum ServiceCategory {
+  ELECTRICITY
+  WATER
+  MOBILE_TOPUP
+  INTERNET
+}
+
+enum PaymentStatus {
+  INITIATED
+  FUNDS_HELD
+  SENT_TO_BILLER
+  COMPLETED
+  FAILED
+  UNKNOWN
+  REFUNDED
+  REJECTED
+}
+
+enum RefundStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum NotificationChannel {
+  SMS
+  PUSH
+  EMAIL
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  UNDELIVERED
+}
+
+enum ActorType {
+  USER
+  SYSTEM
+}
+
+enum DiscrepancyType {
+  MISSING_IN_BILLER
+  MISSING_IN_PAYLINK
+  STATUS_MISMATCH
+  AMOUNT_MISMATCH
+}
+
+' ==================== ACCOUNTS & WALLET ====================
+class User {
+  - id : UUID
+  - fullName : String
+  - phoneNumber : String
+  - role : UserRole
+  - verificationLevel : VerificationLevel
+  - status : AccountStatus
+  - createdAt : Instant
+}
+
+class AccountBlock {
+  - id : UUID
+  - reasonType : BlockReasonType
+  - reasonText : String
+  - blockedAt : Instant
+  - expiresAt : Instant
+  - active : Boolean
+}
+
+class Wallet {
+  - id : UUID
+  - walletType : WalletType
+  - currency : String
+  - createdAt : Instant
+  + getAvailableBalance() : BigDecimal
+  + getHeldBalance() : BigDecimal
+}
+
+class LedgerEntry {
+  - id : UUID
+  - entryType : LedgerEntryType
+  - amount : BigDecimal
+  - idempotencyKey : String
+  - description : String
+  - createdAt : Instant
+}
+
+' ==================== BILLER CATALOG ====================
+class Biller {
+  - id : UUID
+  - code : String
+  - name : String
+  - status : BillerStatus
+  - promotionStart : Instant
+  - promotionEnd : Instant
+  + isPromotionActive(at : Instant) : Boolean
+}
+
+class BillerService {
+  - id : UUID
+  - name : String
+  - category : ServiceCategory
+  - minAmount : BigDecimal
+  - maxAmount : BigDecimal
+  - requiredFieldsSchema : String
+  - supportsLiveInquiry : Boolean
+  - status : BillerStatus
+}
+
+' ==================== PAYMENT PROCESSING ====================
+class Payment {
+  - id : UUID
+  - reference : String
+  - idempotencyKey : String
+  - payloadHash : String
+  - customerInputData : String
+  - billAmount : BigDecimal
+  - feeAmount : BigDecimal
+  - totalAmount : BigDecimal
+  - commissionAmount : BigDecimal
+  - status : PaymentStatus
+  - billerReceiptRef : String
+  - retryCount : Integer
+  - createdAt : Instant
+  - updatedAt : Instant
+}
+
+class PaymentTransition {
+  - id : UUID
+  - fromStatus : PaymentStatus
+  - toStatus : PaymentStatus
+  - reason : String
+  - occurredAt : Instant
+}
+
+class RefundRequest {
+  - id : UUID
+  - reason : String
+  - status : RefundStatus
+  - createdAt : Instant
+  - reviewedAt : Instant
+}
+
+' ==================== NOTIFICATIONS, AUDIT & RECONCILIATION ====================
+class Notification {
+  - id : UUID
+  - channel : NotificationChannel
+  - templateCode : String
+  - content : String
+  - status : NotificationStatus
+  - retryCount : Integer
+  - lastAttemptAt : Instant
+}
+
+class AuditLog {
+  - id : UUID
+  - actorType : ActorType
+  - actorId : UUID
+  - actorRole : UserRole
+  - action : String
+  - entityType : String
+  - entityId : UUID
+  - oldValue : String
+  - newValue : String
+  - reason : String
+  - occurredAt : Instant
+}
+
+class ReconciliationReport {
+  - id : UUID
+  - settlementDate : LocalDate
+  - totalMatched : Integer
+  - totalDiscrepancies : Integer
+  - generatedAt : Instant
+}
+
+class ReconciliationDiscrepancy {
+  - id : UUID
+  - paymentReference : String
+  - paylinkStatus : PaymentStatus
+  - billerStatus : String
+  - billerAmount : BigDecimal
+  - discrepancyType : DiscrepancyType
+  - resolved : Boolean
+}
+
+class SystemConfig {
+  - configKey : String
+  - configValue : String
+  - description : String
+  - updatedAt : Instant
+}
+
+' ==================== RELATIONSHIPS ====================
+User "0..1" *-- "0..1" Wallet : owns >
+User "1" -- "0..*" AccountBlock : subject of >
+User "1" -- "0..*" AccountBlock : imposed by (Support) >
+Wallet "1" *-- "0..*" LedgerEntry : records >
+
+Biller "1" *-- "1..*" BillerService : offers >
+
+User "1" -- "0..*" Payment : initiates (Customer) >
+User "0..1" -- "0..*" Payment : facilitates (Agent) >
+BillerService "1" -- "0..*" Payment : paid for >
+
+Payment "1" *-- "1..*" PaymentTransition : tracks >
+Payment "1" -- "0..*" LedgerEntry : generates >
+Payment "1" -- "0..1" RefundRequest : requested for >
+User "0..1" -- "0..*" RefundRequest : reviews (Support) >
+
+Payment "0..1" -- "0..*" Notification : triggers >
+User "1" -- "0..*" Notification : receives >
+
+Biller "1" -- "0..*" ReconciliationReport : settled in >
+ReconciliationReport "1" *-- "0..*" ReconciliationDiscrepancy : contains >
+@enduml
