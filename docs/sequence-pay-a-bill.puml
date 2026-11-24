@@ -1,0 +1,86 @@
+@startuml
+title PayLink - Sequence Diagram: Pay a Bill
+autonumber
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+
+actor Customer
+participant "Payment\nService" as PaymentSvc
+participant "Biller Catalog &\nAdapter" as BillerSvc
+participant "External Biller" as ExtBiller
+participant "Fraud &\nFee Service" as FraudFeeSvc
+participant "Wallet & Ledger\nService" as LedgerSvc
+participant "Audit &\nNotification Svc" as AuditNotifSvc
+database "PayLink DB" as DB
+
+Customer -> PaymentSvc : Pay (bill/service, amount, idempotencyKey, payload)
+PaymentSvc -> DB : Check idempotencyKey & payload hash
+DB --> PaymentSvc : Record + hash or not found
+
+alt Same idempotencyKey & matching payload
+  PaymentSvc --> Customer : Return stored original result (no duplicate charge)
+else Same idempotencyKey & different payload
+  PaymentSvc --> Customer : 409 Conflict (payload mismatch)
+else New request
+  PaymentSvc -> BillerSvc : Inquire bill
+  BillerSvc --> PaymentSvc : Bill details & due amount
+
+  PaymentSvc -> FraudFeeSvc : Calc fee (+ agent comm.) & run fraud/limit/velocity checks
+  FraudFeeSvc --> PaymentSvc : Fee, total & fraud result
+
+  PaymentSvc -> DB : Create Payment (INITIATED) + transition
+
+  alt Fraud/limit/velocity check fails
+    PaymentSvc -> DB : Transition INITIATED -> REJECTED + AuditLog
+    PaymentSvc --> Customer : Rejected (clear reason)
+  else Fraud checks pass
+    PaymentSvc -> LedgerSvc : Atomic lock wallet & place HOLD (total)
+    LedgerSvc -> DB : TX: Lock wallet & check ledger balance
+    alt Insufficient available balance
+      LedgerSvc <-- DB : Insufficient funds
+      LedgerSvc -> DB : ROLLBACK / unlock
+      LedgerSvc --> PaymentSvc : Insufficient funds
+      PaymentSvc -> DB : Transition INITIATED -> REJECTED + AuditLog
+      PaymentSvc --> Customer : Rejected (insufficient funds)
+    else Sufficient balance
+      LedgerSvc -> DB : TX: Insert HOLD ledger + AuditLog; COMMIT
+      DB --> LedgerSvc : HOLD committed
+      LedgerSvc --> PaymentSvc : HOLD confirmed
+    end
+
+    PaymentSvc -> DB : TX: INITIATED -> FUNDS_HELD -> SENT_TO_BILLER + transitions & AuditLog (funds stay HELD)
+    PaymentSvc -> BillerSvc : Submit payment (unique ref)
+    BillerSvc -> ExtBiller : Forward payment
+
+    alt Sync confirmation
+      ExtBiller --> BillerSvc : Confirmed
+      BillerSvc --> PaymentSvc : Confirmed
+      PaymentSvc -> LedgerSvc : TX: Settle HOLD, credit fee & agent comm. + AuditLog
+      LedgerSvc -> DB : COMMIT ledger & AuditLog
+      PaymentSvc -> DB : TX: SENT_TO_BILLER -> COMPLETED + transition & AuditLog
+      PaymentSvc ->> AuditNotifSvc : Async completion SMS + Push (3x retry -> UNDELIVERED if down)
+      AuditNotifSvc -> DB : Save notification status
+      AuditNotifSvc --> Customer : SMS + Push receipt
+      PaymentSvc --> Customer : COMPLETED
+
+    else Async accepted (e.g. TopUpNet)
+      ExtBiller --> BillerSvc : Accepted (stays SENT_TO_BILLER)
+      BillerSvc --> PaymentSvc : Accepted
+      PaymentSvc --> Customer : Accepted / awaiting callback (later callback -> COMPLETED/FAILED; dupes ignored & logged)
+
+    else Biller refuses
+      ExtBiller --> BillerSvc : Refused (reason)
+      BillerSvc --> PaymentSvc : Refused
+      PaymentSvc -> DB : TX: SENT_TO_BILLER -> FAILED + transition & AuditLog
+      PaymentSvc --> Customer : FAILED (triggers refund flow)
+
+    else Timeout (> 10s)
+      ExtBiller --x BillerSvc : Timeout
+      BillerSvc --> PaymentSvc : Timeout
+      PaymentSvc -> DB : TX: SENT_TO_BILLER -> UNKNOWN + transition & AuditLog (funds stay HELD; no auto-refund)
+      PaymentSvc ->> AuditNotifSvc : Schedule retries (1m, 5m, 15m, up to 3x) & log
+      PaymentSvc --> Customer : Processing (UNKNOWN)
+    end
+  end
+end
+@enduml
