@@ -1,57 +1,89 @@
 @startuml
+title PayLink System (system boundary) - Use Cases: Payments & Wallet
 left to right direction
 skinparam packageStyle rectangle
-skinparam shadowing false
+skinparam nodesep 25
+skinparam ranksep 70
 
-actor "Customer" as Customer
-actor "Agent" as Agent
+actor Customer
+actor Agent
 actor "Biller System" as Biller
 actor "Notification Provider" as NotifProvider
 
-rectangle "PayLink System - Payments & Wallet" {
-  usecase "Register Account" as UC_Reg
-  usecase "View Wallet Balance & History" as UC_WalletView
+rectangle " " as Boundary {
+  usecase "Log In" as UC_Login
+  usecase "Register Account" as UC_Register
+  usecase "View Wallet Balance & History" as UC_Wallet
   usecase "Top Up Wallet" as UC_TopUp
   usecase "View Biller Catalog" as UC_Catalog
+  usecase "Request Refund (Completed Payment)" as UC_RefundReq
   usecase "Bill Inquiry" as UC_Inquiry
-  usecase "Calculate Fees" as UC_CalcFee
   usecase "Pay Bill" as UC_Pay
-  usecase "Receive Payment Callback" as UC_CB
+  usecase "Receive Payment Callback" as UC_Callback
+
+  usecase "Calculate Fees" as UC_Fees
+  usecase "Check Account Not Blocked" as UC_BlockCheck
   usecase "Check Fraud & Limit Rules" as UC_Fraud
+  usecase "Auto-Block Account (Velocity)" as UC_AutoBlock
   usecase "Hold Funds" as UC_Hold
   usecase "Apply Agent Commission" as UC_Commission
-  usecase "Release Hold / Refund Failed Payment" as UC_RefundFailed
-  usecase "Request Refund (Completed Payment)" as UC_ReqRefund
+  usecase "Release Hold / Refund Failed Payment" as UC_Release
   usecase "Send Notifications" as UC_Notify
 }
 
-' Customer interactions
-Customer --> UC_Reg
-Customer --> UC_WalletView
-Customer --> UC_TopUp
-Customer --> UC_Catalog
-Customer --> UC_Inquiry
-Customer --> UC_Pay
-Customer --> UC_ReqRefund
+' primary actors (plain associations)
+Customer -- UC_Login
+Customer -- UC_Register
+Customer -- UC_Wallet
+Customer -- UC_TopUp
+Customer -- UC_Catalog
+Customer -- UC_RefundReq
+Customer -- UC_Inquiry
+Customer -- UC_Pay
 
-' Agent interactions
-Agent --> UC_TopUp
-Agent --> UC_Inquiry
-Agent --> UC_Pay
+Agent -- UC_Login
+Agent -- UC_TopUp
+Agent -- UC_Wallet
+Agent -- UC_Catalog
+Agent -- UC_Inquiry
+Agent -- UC_Pay
 
-' Biller & Notification external interactions
-UC_Inquiry -- Biller
-UC_Pay -- Biller
-UC_CB -- Biller
-UC_Notify -- NotifProvider
-
-' <<include>> relationships (Base ..> Included)
-UC_Inquiry ..> UC_CalcFee : <<include>>
+' include / extend
+UC_Pay ..> UC_Inquiry : <<include>>
+UC_Pay ..> UC_BlockCheck : <<include>>
+UC_Pay ..> UC_Fees : <<include>>
 UC_Pay ..> UC_Fraud : <<include>>
 UC_Pay ..> UC_Hold : <<include>>
 UC_Pay ..> UC_Notify : <<include>>
+UC_Inquiry ..> UC_Fees : <<include>>
+UC_Release ..> UC_Notify : <<include>>
 
-' <<extend>> relationships (Extending ..> Base)
+UC_AutoBlock ..> UC_Fraud : <<extend>>\n[velocity limit exceeded]
 UC_Commission ..> UC_Pay : <<extend>>\n[agent & completed]
-UC_RefundFailed ..> UC_Pay : <<extend>>\n[payment failed]
+UC_Release ..> UC_Pay : <<extend>>\n[payment failed]
+UC_Release ..> UC_Callback : <<extend>>\n[callback reports failure]
+
+' secondary actors (plain associations)
+UC_Inquiry -- Biller
+UC_Pay -- Biller
+UC_Callback -- Biller
+UC_Notify -- NotifProvider
+
+note as N_Notify
+  Best effort: a Notification Provider outage never
+  blocks or fails a payment or a refund.
+end note
+note as N_Inq
+  Services without live inquiry (e.g. NetCo,
+  supportsLiveInquiry = false) skip the biller call
+  and are validated locally.
+end note
+note as N_Rel
+  "Release Hold / Refund Failed Payment" is also triggered by
+  Retry Unknown Payments, Run Nightly Reconciliation and a
+  Support manual resolution (see diagram 02).
+end note
+UC_Notify .. N_Notify
+UC_Inquiry .. N_Inq
+UC_Release .. N_Rel
 @enduml

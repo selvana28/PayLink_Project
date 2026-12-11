@@ -1,290 +1,187 @@
 @startuml
-title PayLink - Domain Class Diagram (Phase 1)
+title PayLink - Domain Entity Model (1/2): Accounts, Wallet, Ledger & Audit
+hide empty members
 skinparam classAttributeIconSize 0
-skinparam linetype polyline
-skinparam nodesep 45
-skinparam ranksep 55
-top to bottom direction
+skinparam nodesep 50
+skinparam ranksep 60
+skinparam class<<external>> {
+  BackgroundColor #EEEEEE
+  BorderColor #888888
+  FontColor #555555
+}
+hide <<external>> members
 
-' ==================== ENUMS ====================
-enum UserRole {
-  CUSTOMER
-  AGENT
-  ADMIN
-  SUPPORT
+' ---------------- Enumerations (this view) ----------------
+package "Enumerations" <<Rectangle>> {
+  enum AccountRole {
+    CUSTOMER
+    AGENT
+    ADMIN
+    SUPPORT
+  }
+  enum VerificationLevel {
+    BASIC
+    VERIFIED
+  }
+  enum BlockReasonType {
+    MANUAL
+    VELOCITY
+  }
+  enum WalletType {
+    CUSTOMER
+    AGENT
+    PAYLINK_REVENUE
+  }
+  enum WalletStatus {
+    ACTIVE
+    SUSPENDED
+  }
+  enum LedgerEntryType {
+    TOP_UP
+    HOLD
+    RELEASE
+    CHARGE
+    FEE_INCOME
+    COMMISSION
+    REFUND
+    REVERSAL
+  }
+  enum BalanceBucket {
+    AVAILABLE
+    HELD
+  }
+  enum ActorType {
+    USER
+    SYSTEM
+  }
 }
 
-enum VerificationLevel {
-  BASIC
-  VERIFIED
-}
-
-enum BlockReasonType {
-  MANUAL
-  VELOCITY
-}
-
-enum WalletType {
-  CUSTOMER
-  AGENT
-  PAYLINK_REVENUE
-}
-
-enum LedgerEntryType {
-  TOP_UP
-  HOLD
-  RELEASE
-  CHARGE
-  FEE_INCOME
-  COMMISSION
-  REFUND
-  REVERSAL
-}
-
-enum BalanceBucket {
-  AVAILABLE
-  HELD
-}
-
-enum FeeType {
-  FIXED
-  PERCENTAGE
-  TIERED
-}
-
-enum BillerStatus {
-  ACTIVE
-  DISABLED
-}
-
-enum ServiceCategory {
-  ELECTRICITY
-  WATER
-  MOBILE_TOPUP
-  INTERNET
-}
-
-enum PaymentStatus {
-  INITIATED
-  FUNDS_HELD
-  SENT_TO_BILLER
-  COMPLETED
-  FAILED
-  UNKNOWN
-  REFUNDED
-  REJECTED
-}
-
-enum RefundStatus {
-  PENDING
-  APPROVED
-  REJECTED
-}
-
-enum NotificationChannel {
-  SMS
-  PUSH
-  EMAIL
-}
-
-enum NotificationStatus {
-  PENDING
-  SENT
-  FAILED
-  UNDELIVERED
-}
-
-enum ActorType {
-  USER
-  SYSTEM
-}
-
-enum DiscrepancyType {
-  MISSING_IN_BILLER
-  MISSING_IN_PAYLINK
-  STATUS_MISMATCH
-  AMOUNT_MISMATCH
-}
-
-' ==================== ACCOUNTS & WALLET ====================
-class User {
-  - id : UUID
-  - fullName : String
-  - phoneNumber : String
-  - role : UserRole
-  - verificationLevel : VerificationLevel
-  - createdAt : Instant
+' ---------------- Accounts & Wallet ----------------
+class Account {
+  -id : Long
+  -fullName : String
+  -phone : String
+  -email : String
+  -passwordHash : String
+  -role : AccountRole
+  -verificationLevel : VerificationLevel
+  -createdAt : Instant
 }
 
 class AccountBlock {
-  - id : UUID
-  - reasonType : BlockReasonType
-  - reasonText : String
-  - blockedAt : Instant
-  - expiresAt : Instant
-  - active : Boolean
+  -id : Long
+  -reasonType : BlockReasonType
+  -reason : String
+  -note : String
+  -expiresAt : Instant
+  -liftedAt : Instant
+  -createdAt : Instant
+  +isActive(at : Instant) : Boolean
 }
 
 class Wallet {
-  - id : UUID
-  - walletType : WalletType
-  - currency : String
-  - createdAt : Instant
-  + getAvailableBalance() : BigDecimal
-  + getHeldBalance() : BigDecimal
+  -id : Long
+  -walletType : WalletType
+  -currency : String
+  -status : WalletStatus
+  -createdAt : Instant
+  +getAvailableBalance() : BigDecimal
+  +getHeldBalance() : BigDecimal
 }
 
 class LedgerEntry {
-  - id : UUID
-  - entryType : LedgerEntryType
-  - balanceBucket : BalanceBucket
-  - amount : BigDecimal
-  - idempotencyKey : String
-  - description : String
-  - createdAt : Instant
-}
-
-' ==================== BILLER CATALOG ====================
-class Biller {
-  - id : UUID
-  - code : String
-  - name : String
-  - status : BillerStatus
-  - promoFeeZero : Boolean
-  - promotionStart : Instant
-  - promotionEnd : Instant
-  + isPromotionActive(at : Instant) : Boolean
-}
-
-class BillerService {
-  - id : UUID
-  - name : String
-  - category : ServiceCategory
-  - minAmount : BigDecimal
-  - maxAmount : BigDecimal
-  - feeType : FeeType
-  - feeValue : BigDecimal
-  - minFee : BigDecimal
-  - requiredFieldsSchema : String
-  - supportsLiveInquiry : Boolean
-  - status : BillerStatus
-}
-
-class FeeTier {
-  - id : UUID
-  - tierOrder : Integer
-  - maxAmountThreshold : BigDecimal
-  - tierFee : BigDecimal
-}
-
-' ==================== PAYMENT PROCESSING ====================
-class Payment {
-  - id : UUID
-  - reference : String
-  - idempotencyKey : String
-  - payloadHash : String
-  - idempotencyExpiresAt : Instant
-  - customerInputData : String
-  - billAmount : BigDecimal
-  - feeAmount : BigDecimal
-  - totalAmount : BigDecimal
-  - commissionAmount : BigDecimal
-  - status : PaymentStatus
-  - failureReason : String
-  - billerReceiptRef : String
-  - retryCount : Integer
-  - nextRetryAt : Instant
-  - createdAt : Instant
-  - updatedAt : Instant
-}
-
-class PaymentTransition {
-  - id : UUID
-  - fromStatus : PaymentStatus
-  - toStatus : PaymentStatus
-  - reason : String
-  - occurredAt : Instant
-}
-
-class RefundRequest {
-  - id : UUID
-  - reason : String
-  - status : RefundStatus
-  - createdAt : Instant
-  - reviewedAt : Instant
-}
-
-' ==================== NOTIFICATIONS, AUDIT & RECONCILIATION ====================
-class Notification {
-  - id : UUID
-  - channel : NotificationChannel
-  - templateCode : String
-  - content : String
-  - status : NotificationStatus
-  - retryCount : Integer
-  - lastAttemptAt : Instant
+  -id : Long
+  -entryType : LedgerEntryType
+  -balanceBucket : BalanceBucket
+  -amount : BigDecimal
+  -idempotencyKey : String
+  -referenceCode : String
+  -createdAt : Instant
 }
 
 class AuditLog {
-  - id : UUID
-  - actorType : ActorType
-  - actorId : UUID
-  - actorRole : UserRole
-  - action : String
-  - entityType : String
-  - entityId : UUID
-  - oldValue : String
-  - newValue : String
-  - reason : String
-  - occurredAt : Instant
-}
-
-class ReconciliationReport {
-  - id : UUID
-  - settlementDate : LocalDate
-  - totalMatched : Integer
-  - totalDiscrepancies : Integer
-  - generatedAt : Instant
-}
-
-class ReconciliationDiscrepancy {
-  - id : UUID
-  - paymentReference : String
-  - paylinkStatus : PaymentStatus
-  - billerStatus : String
-  - billerAmount : BigDecimal
-  - discrepancyType : DiscrepancyType
-  - resolved : Boolean
+  -id : Long
+  -actorType : ActorType
+  -action : String
+  -entityType : String
+  -entityId : String
+  -reason : String
+  -oldValue : String
+  -newValue : String
+  -detailsJson : String
+  -createdAt : Instant
 }
 
 class SystemConfig {
-  - configKey : String
-  - configValue : String
-  - description : String
-  - updatedAt : Instant
+  -configKey : String
+  -configValue : String
+  -description : String
+  -updatedAt : Instant
 }
 
-' ==================== RELATIONSHIPS ====================
-User "0..1" *-- "0..1" Wallet : owns >
-User "1" -- "0..*" AccountBlock : subject of >
-User "1" -- "0..*" AccountBlock : imposed by (Support) >
+' ---------------- Classes detailed in view 2/2 ----------------
+class Payment <<external>>
+
+' ---------------- Relationships ----------------
+Account "1" -- "0..*" AccountBlock : subject of >
+Account "0..1" -- "0..*" AccountBlock : imposed by (Support) >
+Account "0..1" -- "0..1" Wallet : owns >
 Wallet "1" *-- "0..*" LedgerEntry : records >
 
-Biller "1" *-- "1..*" BillerService : offers >
-BillerService "1" *-- "0..*" FeeTier : defines tiers >
+Wallet "1" -- "0..*" Payment : < pays from
+Account "0..1" -- "0..*" Payment : facilitates (Agent) >
+Payment "0..1" -- "0..*" LedgerEntry : generates >
 
-User "1" -- "0..*" Payment : initiates (Customer) >
-User "0..1" -- "0..*" Payment : facilitates (Agent) >
-BillerService "1" -- "0..*" Payment : paid for >
+Account "0..1" -- "0..*" AuditLog : actor >
+Account "0..1" -- "0..*" SystemConfig : updated by >
 
-Payment "1" *-- "1..*" PaymentTransition : tracks >
-Payment "1" -- "0..*" LedgerEntry : generates >
-Payment "1" -- "0..1" RefundRequest : requested for >
-User "0..1" -- "0..*" RefundRequest : reviews (Support) >
+' ---------------- Notes ----------------
+note bottom of Wallet
+  Constraint: every CUSTOMER and AGENT account owns exactly one Wallet;
+  ADMIN / SUPPORT own none. Only the PAYLINK_REVENUE wallet has no owner
+  (and there is exactly one of them).
+  Balances are never stored: balance(bucket) = SUM(LedgerEntry.amount).
+  status = SUSPENDED: the wallet cannot pay (Pay Bill rejects it in TX2).
+  Support / Admin suspend and reactivate it (use case 02, audited).
+end note
 
-Payment "0..1" -- "0..*" Notification : triggers >
-User "1" -- "0..*" Notification : receives >
+note right of LedgerEntry
+  Append-only. amount is SIGNED. One money movement = 1..n rows
+  sharing referenceCode; each row touches ONE balance bucket:
+  - HOLD / RELEASE: 2 rows (AVAILABLE and HELD, opposite signs)
+  - CHARGE: HELD -total (customer wallet)
+  - FEE_INCOME: AVAILABLE +fee (revenue wallet)
+  - COMMISSION (agent payments only): AVAILABLE -commission (revenue)
+    and AVAILABLE +commission (agent wallet)
+  - TOP_UP: AVAILABLE +amount (no Payment)
+  The bill amount itself leaves the system to the biller.
+  Unique (wallet, idempotencyKey, balanceBucket) blocks double posting.
+  Key convention (distinct per row type, so rows never collide):
+  ref:HOLD, ref:RELEASE, ref:CHARGE, ref:FEE_INCOME,
+  ref:COMMISSION_DR (revenue side), ref:COMMISSION_CR (agent side).
+end note
 
-Biller "1" -- "0..*" ReconciliationReport : settled in >
-ReconciliationReport "1" *-- "0..*" ReconciliationDiscrepancy : contains >
+note right of SystemConfig
+  Holds editable limits and thresholds, e.g. daily limit per
+  VerificationLevel, single-payment min / max (5 / 10,000 EGP),
+  velocity limits, stale-payment thresholds
+  used by the recovery sweeper.
+end note
+
+note right of Payment
+  Detailed in diagram 03b.
+  Payment lifecycle: see 06 (state diagram).
+end note
+
+note as N_Model
+  DOMAIN ENTITY MODEL (not a service design): persistent entities, their
+  attributes, relationships and derived values (e.g. balances).
+  The lifelines in diagrams 04 / 05 are application services, not classes.
+  Mapping of services to the entities shown here:
+  - Wallet & Ledger Service -> Wallet, LedgerEntry (HOLD / RELEASE / CHARGE ...)
+  - Audit & Notification Svc -> AuditLog (+ Notification, see 03b)
+  - Fraud & Fee Service -> reads Account, AccountBlock, SystemConfig
+    (creates AccountBlock on a velocity breach)
+end note
+N_Model .. Account
 @enduml
