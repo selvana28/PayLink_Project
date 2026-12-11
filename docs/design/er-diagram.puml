@@ -1,57 +1,11 @@
 @startuml
 title PayLink - Entity-Relationship Diagram (ER Diagram)
-skinparam roundcorner 6
-skinparam nodesep 18
-skinparam ranksep 25
+hide circle
+skinparam linetype polyline
+skinparam nodesep 90
+skinparam ranksep 110
 
-entity "accounts" as accounts {
-  * id : BIGINT <<PK>>
-  --
-  * full_name : VARCHAR(150)
-  * phone : VARCHAR(30) <<UK>>
-  email : VARCHAR(150) <<UK, NULL>>
-  * role : VARCHAR(20)
-  * verification_level : VARCHAR(20)
-  * created_at : TIMESTAMP
-}
-
-entity "account_blocks" as account_blocks {
-  * id : BIGINT <<PK>>
-  --
-  * account_id : BIGINT <<FK>>
-  * reason_type : VARCHAR(20)
-  * blocked_by_account_id : BIGINT <<FK, NULL>>
-  * reason : VARCHAR(255)
-  * note : TEXT <<NULL>>
-  * expires_at : TIMESTAMP <<NULL>>
-  * lifted_at : TIMESTAMP <<NULL>>
-  * created_at : TIMESTAMP
-}
-
-entity "wallets" as wallets {
-  * id : BIGINT <<PK>>
-  --
-  * account_id : BIGINT <<FK, NULL>>
-  * wallet_type : VARCHAR(30)
-  * currency : VARCHAR(10)
-  * status : VARCHAR(20)
-  * created_at : TIMESTAMP
-}
-
-entity "ledger_entries" as ledger_entries {
-  * id : BIGINT <<PK>>
-  --
-  * wallet_id : BIGINT <<FK>>
-  * payment_id : BIGINT <<FK, NULL>>
-  * idempotency_key : VARCHAR(120) <<NULL>>
-  * entry_type : VARCHAR(25)
-  * balance_bucket : VARCHAR(15)
-  * amount : DECIMAL(18,2)
-  * reference_code : VARCHAR(100)
-  * created_at : TIMESTAMP
-}
-
-entity "billers" as billers {
+entity billers {
   * id : BIGINT <<PK>>
   --
   * code : VARCHAR(50) <<UK>>
@@ -59,43 +13,119 @@ entity "billers" as billers {
   * protocol : VARCHAR(30)
   * is_active : BOOLEAN
   * promo_fee_zero : BOOLEAN
-  * promo_start_at : TIMESTAMP <<NULL>>
-  * promo_end_at : TIMESTAMP <<NULL>>
+  promo_start_at : TIMESTAMP <<NULL>>
+  promo_end_at : TIMESTAMP <<NULL>>
 }
 
-entity "biller_services" as biller_services {
+entity biller_services {
   * id : BIGINT <<PK>>
   --
   * biller_id : BIGINT <<FK>>
   * name : VARCHAR(120)
+  * category : VARCHAR(20)
   * required_fields_json : TEXT
   * min_amount : DECIMAL(18,2)
   * max_amount : DECIMAL(18,2)
   * fee_type : VARCHAR(20)
   * fee_value : DECIMAL(18,2)
-  * min_fee : DECIMAL(18,2) <<NULL>>
+  min_fee : DECIMAL(18,2) <<NULL>>
+  * supports_live_inquiry : BOOLEAN
   * is_active : BOOLEAN
 }
 
-entity "fee_tiers" as fee_tiers {
+entity fee_tiers {
   * id : BIGINT <<PK>>
   --
   * biller_service_id : BIGINT <<FK>>
   * tier_order : INT
-  * max_amount_threshold : DECIMAL(18,2) <<NULL>>
+  max_amount_threshold : DECIMAL(18,2) <<NULL>>
   * tier_fee : DECIMAL(18,2)
 }
 
-entity "payments" as payments {
+entity system_config {
+  * config_key : VARCHAR(100) <<PK>>
+  --
+  * config_value : VARCHAR(255)
+  description : VARCHAR(255) <<NULL>>
+  updated_by_account_id : BIGINT <<FK, NULL>>
+  * updated_at : TIMESTAMP
+  ..
+  Holds single-payment min / max, daily /
+  velocity limits and the
+  recovery-sweeper thresholds
+}
+
+entity accounts {
+  * id : BIGINT <<PK>>
+  --
+  * full_name : VARCHAR(150)
+  * phone : VARCHAR(30) <<UK>>
+  email : VARCHAR(150) <<UK, NULL>>
+  * password_hash : VARCHAR(255)
+  * role : VARCHAR(20)
+  * verification_level : VARCHAR(20)
+  * created_at : TIMESTAMP
+}
+
+entity account_blocks {
+  * id : BIGINT <<PK>>
+  --
+  * account_id : BIGINT <<FK>>
+  * reason_type : VARCHAR(20)
+  blocked_by_account_id : BIGINT <<FK, NULL>>
+  * reason : VARCHAR(255)
+  note : TEXT <<NULL>>
+  expires_at : TIMESTAMP <<NULL>>
+  lifted_at : TIMESTAMP <<NULL>>
+  * created_at : TIMESTAMP
+  ..
+  blocked_by_account_id is NULL for automatic (VELOCITY) blocks
+}
+
+entity wallets {
+  * id : BIGINT <<PK>>
+  --
+  account_id : BIGINT <<FK, UK, NULL>>
+  * wallet_type : VARCHAR(30)
+  * currency : VARCHAR(10)
+  * status : VARCHAR(20)
+  * created_at : TIMESTAMP
+  ..
+  account_id is NULL only for the PAYLINK_REVENUE wallet
+  status: ACTIVE | SUSPENDED (Support / Admin, audited);
+  Pay Bill rejects a SUSPENDED wallet in TX2
+  UNIQUE(wallet_type) WHERE account_id IS NULL
+  (partial index: exactly one revenue wallet)
+  CHECK (account_id IS NULL) = (wallet_type = 'PAYLINK_REVENUE')
+}
+
+entity audit_logs {
+  * id : BIGINT <<PK>>
+  --
+  actor_account_id : BIGINT <<FK, NULL>>
+  * actor_type : VARCHAR(20)
+  * action : VARCHAR(80)
+  * entity_type : VARCHAR(50)
+  * entity_id : VARCHAR(80)
+  * reason : VARCHAR(255)
+  old_value : TEXT <<NULL>>
+  new_value : TEXT <<NULL>>
+  details_json : TEXT <<NULL>>
+  * created_at : TIMESTAMP
+  ..
+  Append-only (no UPDATE/DELETE)
+}
+
+entity payments {
   * id : BIGINT <<PK>>
   --
   * payment_reference : VARCHAR(100) <<UK>>
-  * receipt_reference : VARCHAR(100) <<UK, NULL>>
+  receipt_reference : VARCHAR(100) <<UK, NULL>>
   * idempotency_key : VARCHAR(120)
   * payload_hash : VARCHAR(128)
   * idempotency_expires_at : TIMESTAMP
   * customer_wallet_id : BIGINT <<FK>>
-  * agent_account_id : BIGINT <<FK, NULL>>
+  agent_account_id : BIGINT <<FK, NULL>>
   * biller_service_id : BIGINT <<FK>>
   * subscriber_identifier : VARCHAR(120)
   * bill_amount : DECIMAL(18,2)
@@ -103,120 +133,143 @@ entity "payments" as payments {
   * commission_amount : DECIMAL(18,2)
   * total_amount : DECIMAL(18,2)
   * status : VARCHAR(20)
-  * failure_reason : VARCHAR(255) <<NULL>>
+  failure_reason : VARCHAR(255) <<NULL>>
   * retry_count : INT
-  * next_retry_at : TIMESTAMP <<NULL>>
+  next_retry_at : TIMESTAMP <<NULL>>
   * created_at : TIMESTAMP
   * updated_at : TIMESTAMP
-  .. UK(customer_wallet_id, idempotency_key) ..
+  ..
+  UK(customer_wallet_id, idempotency_key)
+  INDEX(status, updated_at): recovery sweeper
+  INDEX(next_retry_at): retry job
+  customer_wallet_id = the CUSTOMER's wallet that is debited
+  agent_account_id = Agent who initiated it (commission only)
+  receipt_reference is set when status becomes COMPLETED
 }
 
-entity "payment_transitions" as payment_transitions {
+entity payment_transitions {
   * id : BIGINT <<PK>>
   --
   * payment_id : BIGINT <<FK>>
-  * from_status : VARCHAR(20) <<NULL>>
+  from_status : VARCHAR(20) <<NULL>>
   * to_status : VARCHAR(20)
   * event_trigger : VARCHAR(100)
   * occurred_at : TIMESTAMP
 }
 
-entity "refund_requests" as refund_requests {
+entity ledger_entries {
+  * id : BIGINT <<PK>>
+  --
+  * wallet_id : BIGINT <<FK>>
+  payment_id : BIGINT <<FK, NULL>>
+  * idempotency_key : VARCHAR(120)
+  * entry_type : VARCHAR(25)
+  * balance_bucket : VARCHAR(15)
+  * amount : DECIMAL(18,2)
+  * reference_code : VARCHAR(100)
+  * created_at : TIMESTAMP
+  ..
+  Append-only (no UPDATE/DELETE)
+  amount is SIGNED; each row touches ONE bucket
+  (AVAILABLE | HELD). One movement = 1..n rows sharing
+  reference_code: HOLD / RELEASE = 2 rows
+  (AVAILABLE and HELD, opposite signs).
+  COMMISSION = revenue wallet -x and agent wallet +x.
+  UK(wallet_id, idempotency_key, balance_bucket)
+  INDEX(wallet_id, balance_bucket): balance sums
+  Keys per row type: ref:HOLD, ref:RELEASE, ref:CHARGE,
+  ref:FEE_INCOME, ref:COMMISSION_DR (revenue),
+  ref:COMMISSION_CR (agent)  - never shared
+  balance(wallet, bucket) = SUM(amount)
+}
+
+entity refund_requests {
   * id : BIGINT <<PK>>
   --
   * payment_id : BIGINT <<FK>>
   * requested_by_account_id : BIGINT <<FK>>
-  * reviewed_by_account_id : BIGINT <<FK, NULL>>
+  reviewed_by_account_id : BIGINT <<FK, NULL>>
   * amount : DECIMAL(18,2)
   * reason : VARCHAR(255)
   * status : VARCHAR(20)
   * created_at : TIMESTAMP
-  * resolved_at : TIMESTAMP <<NULL>>
+  resolved_at : TIMESTAMP <<NULL>>
 }
 
-entity "notifications" as notifications {
+entity notifications {
   * id : BIGINT <<PK>>
   --
-  * payment_id : BIGINT <<FK, NULL>>
+  payment_id : BIGINT <<FK, NULL>>
   * account_id : BIGINT <<FK>>
   * channel : VARCHAR(15)
   * template_code : VARCHAR(60)
   * status : VARCHAR(20)
   * attempt_count : INT
-  * last_error : VARCHAR(255) <<NULL>>
+  last_error : VARCHAR(255) <<NULL>>
   * created_at : TIMESTAMP
+  ..
+  PENDING -> FAILED (attempt failed, retried by the
+  scheduler) -> SENT, or UNDELIVERED when the 3rd
+  retry also fails (attempt_count = 4)
+  INDEX(status, attempt_count): retry job
 }
 
-entity "audit_logs" as audit_logs {
-  * id : BIGINT <<PK>>
-  --
-  * actor_account_id : BIGINT <<FK, NULL>>
-  * actor_type : VARCHAR(20)
-  * action : VARCHAR(80)
-  * entity_type : VARCHAR(50)
-  * entity_id : VARCHAR(80)
-  * reason : VARCHAR(255)
-  * old_value : TEXT <<NULL>>
-  * new_value : TEXT <<NULL>>
-  * details_json : TEXT <<NULL>>
-  * created_at : TIMESTAMP
-  .. Append-only (no UPDATE/DELETE) ..
-}
-
-entity "system_config" as system_config {
-  * config_key : VARCHAR(100) <<PK>>
-  --
-  * config_value : VARCHAR(255)
-  * description : VARCHAR(255) <<NULL>>
-  * updated_by_account_id : BIGINT <<FK, NULL>>
-  * updated_at : TIMESTAMP
-}
-
-entity "reconciliation_runs" as reconciliation_runs {
+entity reconciliation_runs {
   * id : BIGINT <<PK>>
   --
   * biller_id : BIGINT <<FK>>
   * settlement_date : DATE
   * file_name : VARCHAR(200)
   * status : VARCHAR(20)
+  * total_matched : INT
+  * total_discrepancies : INT
   * created_at : TIMESTAMP
+  ..
+  status: RUNNING | COMPLETED | FAILED
 }
 
-entity "reconciliation_items" as reconciliation_items {
+entity reconciliation_items {
   * id : BIGINT <<PK>>
   --
   * reconciliation_run_id : BIGINT <<FK>>
-  * payment_id : BIGINT <<FK, NULL>>
-  * biller_reference : VARCHAR(120)
-  * biller_amount : DECIMAL(18,2)
-  * system_amount : DECIMAL(18,2) <<NULL>>
+  payment_id : BIGINT <<FK, NULL>>
+  biller_reference : VARCHAR(120) <<NULL>>
+  biller_amount : DECIMAL(18,2) <<NULL>>
+  system_amount : DECIMAL(18,2) <<NULL>>
+  biller_status : VARCHAR(30) <<NULL>>
+  paylink_status : VARCHAR(20) <<NULL>>
   * discrepancy_type : VARCHAR(40)
   * resolved : BOOLEAN
 }
 
-accounts ||--o{ account_blocks : "blocks"
-accounts ||--o{ account_blocks : "blocked_by"
-accounts ||--o{ wallets : "owns"
-wallets ||--o{ ledger_entries : "records"
-payments ||--o{ ledger_entries : "generates"
+' --- catalog ---
+billers ||--|{ biller_services : offers
+biller_services ||--o{ fee_tiers : tiers
+billers ||--o{ reconciliation_runs : settles
 
-billers ||--o{ biller_services : "offers"
-biller_services ||--o{ fee_tiers : "tiers"
-biller_services ||--o{ payments : "service"
-wallets ||--o{ payments : "payer"
-accounts ||--o{ payments : "agent"
+' --- accounts & wallets ---
+accounts |o--o| wallets : owns
+accounts ||-down-o{ account_blocks : blocks
+accounts |o-right-o{ account_blocks : blocked_by
+accounts |o--o{ system_config : updated_by
+accounts |o--o{ audit_logs : actor
 
-payments ||--o{ payment_transitions : "history"
-payments ||--o{ refund_requests : "refunds"
-accounts ||--o{ refund_requests : "actor"
+' --- payments ---
+wallets ||--o{ payments : payer
+accounts |o--o{ payments : agent
+biller_services ||--o{ payments : service
+payments ||--|{ payment_transitions : history
+wallets ||--o{ ledger_entries : records
+payments |o--o{ ledger_entries : generates
 
-payments ||--o{ notifications : "notifies"
-accounts ||--o{ notifications : "recipient"
+' --- refunds & notifications ---
+payments ||--o{ refund_requests : refunds
+accounts ||--o{ refund_requests : requested_by
+accounts |o---o{ refund_requests : reviewed_by
+accounts ||-left-o{ notifications : recipient
+payments |o-up-o{ notifications : notifies
 
-accounts ||--o{ audit_logs : "actor"
-accounts ||--o{ system_config : "updated_by"
-
-billers ||--o{ reconciliation_runs : "settles"
-reconciliation_runs ||--o{ reconciliation_items : "items"
-payments ||--o{ reconciliation_items : "reconciled"
+' --- reconciliation ---
+reconciliation_runs ||--o{ reconciliation_items : items
+payments |o--o{ reconciliation_items : reconciled
 @enduml
