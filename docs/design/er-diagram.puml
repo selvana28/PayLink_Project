@@ -33,6 +33,26 @@ entity biller_services {
   * is_active : BOOLEAN
 }
 
+entity biller_callbacks {
+  * id : BIGINT <<PK>>
+  --
+  * biller_code : VARCHAR(50)
+  * payment_reference : VARCHAR(100)
+  * status : VARCHAR(20)
+  biller_transaction_id : VARCHAR(120) <<NULL>>
+  * raw_payload : TEXT
+  * received_at : TIMESTAMP
+  ..
+  UNIQUE (biller_code, payment_reference)
+}
+
+note right of biller_callbacks
+  First callback wins (hard case 6):
+  INSERT ... ON CONFLICT DO NOTHING.
+  payment_reference is not a FK on purpose,
+  so the biller module does not depend on payments.
+end note
+
 entity fee_tiers {
   * id : BIGINT <<PK>>
   --
@@ -244,6 +264,7 @@ entity reconciliation_items {
 
 ' --- catalog ---
 billers ||--|{ biller_services : offers
+billers ||..o{ biller_callbacks : code (logical, no FK)
 biller_services ||--o{ fee_tiers : tiers
 billers ||--o{ reconciliation_runs : settles
 
