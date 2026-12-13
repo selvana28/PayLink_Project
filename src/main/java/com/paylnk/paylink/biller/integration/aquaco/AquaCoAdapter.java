@@ -17,10 +17,6 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.Map;
 
-/**
- * Adapter for AquaCo (water): SOAP-style XML over HTTP, slow (2 to 4 seconds), its own field
- * names and error codes (AQ-xxx), and it rejects payments above the bill amount.
- */
 @Component
 public class AquaCoAdapter implements BillerAdapter {
 
@@ -54,7 +50,8 @@ public class AquaCoAdapter implements BillerAdapter {
         }
         try {
             Document doc = XmlSupport.parse(response.body());
-            if ("AQ-101".equals(faultCode(doc))) {
+            AquaCoFault fault = AquaCoFault.from(doc);
+            if (fault != null && fault.is(AquaCoFault.ACCOUNT_NOT_FOUND)) {
                 throw new BillNotFoundException("AquaCo does not recognise water account " + request.subscriberIdentifier());
             }
             if (!response.isSuccess()) {
@@ -89,9 +86,10 @@ public class AquaCoAdapter implements BillerAdapter {
             if (response.isSuccess() && "SUCCESS".equals(XmlSupport.text(doc, "Status"))) {
                 return BillerPaymentResult.confirmed(XmlSupport.text(doc, "TransactionId"));
             }
-            String errorCode = faultCode(doc);
-            if (errorCode != null) {
-                return BillerPaymentResult.refused(errorCode, XmlSupport.text(doc, "faultstring"));
+            AquaCoFault fault = AquaCoFault.from(doc);
+            if (fault != null) {
+                // AquaCo refused, so the hold can be released.
+                return BillerPaymentResult.refused(fault.errorCode(), fault.message());
             }
         } catch (IllegalArgumentException e) {
             // unreadable: ambiguous
@@ -111,7 +109,8 @@ public class AquaCoAdapter implements BillerAdapter {
         }
         try {
             Document doc = XmlSupport.parse(response.body());
-            if ("AQ-404".equals(faultCode(doc))) {
+            AquaCoFault fault = AquaCoFault.from(doc);
+            if (fault != null && fault.is(AquaCoFault.PAYMENT_NOT_FOUND)) {
                 return BillerPaymentResult.notFound();
             }
             if (response.isSuccess() && "SUCCESS".equals(XmlSupport.text(doc, "Status"))) {
@@ -121,10 +120,6 @@ public class AquaCoAdapter implements BillerAdapter {
             // unreadable: ambiguous
         }
         return BillerPaymentResult.unknown("AMBIGUOUS_RESPONSE", "AquaCo answered HTTP " + response.status());
-    }
-
-    private static String faultCode(Document doc) {
-        return XmlSupport.text(doc, "ErrorCode");
     }
 
     private static String envelope(String bodyContent) {
