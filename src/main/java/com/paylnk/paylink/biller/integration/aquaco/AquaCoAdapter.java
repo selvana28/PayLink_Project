@@ -89,6 +89,10 @@ public class AquaCoAdapter implements BillerAdapter {
             if (response.isSuccess() && "SUCCESS".equals(XmlSupport.text(doc, "Status"))) {
                 return BillerPaymentResult.confirmed(XmlSupport.text(doc, "TransactionId"));
             }
+            String errorCode = faultCode(doc);
+            if (errorCode != null) {
+                return BillerPaymentResult.refused(errorCode, XmlSupport.text(doc, "faultstring"));
+            }
         } catch (IllegalArgumentException e) {
             // unreadable: ambiguous
         }
