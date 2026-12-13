@@ -4,7 +4,7 @@ CREATE TABLE payment_transitions (
     from_status   VARCHAR(20),
     to_status     VARCHAR(20)  NOT NULL,
     event_trigger VARCHAR(100) NOT NULL,
-    occurred_at   TIMESTAMP    NOT NULL
+    occurred_at   TIMESTAMP WITH TIME ZONE NOT NULL
 );
 
 CREATE INDEX idx_payment_transitions_payment ON payment_transitions (payment_id);

@@ -6,8 +6,8 @@ CREATE TABLE refund_requests (
     amount                  DECIMAL(18,2) NOT NULL,
     reason                  VARCHAR(255)  NOT NULL,
     status                  VARCHAR(20)   NOT NULL,
-    created_at              TIMESTAMP     NOT NULL,
-    resolved_at             TIMESTAMP,
+    created_at              TIMESTAMP WITH TIME ZONE NOT NULL,
+    resolved_at             TIMESTAMP WITH TIME ZONE,
     CONSTRAINT ck_refund_requests_status CHECK (status IN ('PENDING','APPROVED','REJECTED'))
 );
 

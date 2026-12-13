@@ -4,10 +4,10 @@ CREATE TABLE payments (
     receipt_reference      VARCHAR(100),
     idempotency_key        VARCHAR(120)  NOT NULL,
     payload_hash           VARCHAR(128)  NOT NULL,
-    idempotency_expires_at TIMESTAMP     NOT NULL,
+    idempotency_expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
     customer_wallet_id     BIGINT        NOT NULL REFERENCES wallets (id),
     agent_account_id       BIGINT        REFERENCES accounts (id),
-    biller_service_id      BIGINT        NOT NULL REFERENCES biller_services (id),
+    biller_service_id      BIGINT        NOT NULL,
     subscriber_identifier  VARCHAR(120)  NOT NULL,
     bill_amount            DECIMAL(18,2) NOT NULL,
     fee_amount             DECIMAL(18,2) NOT NULL,
@@ -16,9 +16,9 @@ CREATE TABLE payments (
     status                 VARCHAR(20)   NOT NULL,
     failure_reason         VARCHAR(255),
     retry_count            INT           NOT NULL DEFAULT 0,
-    next_retry_at          TIMESTAMP,
-    created_at             TIMESTAMP     NOT NULL,
-    updated_at             TIMESTAMP     NOT NULL,
+    next_retry_at          TIMESTAMP WITH TIME ZONE,
+    created_at             TIMESTAMP WITH TIME ZONE NOT NULL,
+    updated_at             TIMESTAMP WITH TIME ZONE NOT NULL,
     CONSTRAINT uk_payments_reference  UNIQUE (payment_reference),
     CONSTRAINT uk_payments_receipt    UNIQUE (receipt_reference),
     CONSTRAINT uk_payments_wallet_key UNIQUE (customer_wallet_id, idempotency_key),
@@ -29,3 +29,5 @@ CREATE TABLE payments (
 
 CREATE INDEX idx_payments_status_updated ON payments (status, updated_at);
 CREATE INDEX idx_payments_next_retry     ON payments (next_retry_at);
+-- Fraud checks (daily limit / velocity) filter by wallet and creation time.
+CREATE INDEX idx_payments_wallet_created ON payments (customer_wallet_id, created_at);
