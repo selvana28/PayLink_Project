@@ -1,0 +1,40 @@
+@startuml
+title PayLink - Asynchronous biller callback and duplicate callback (US-14, hard case 6)
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+autonumber
+
+participant "TopUpNet\n(biller)" as B
+participant "BillerCallbackController" as C
+participant "BillerCallbackService" as S
+participant "TopUpNetAdapter" as A
+database "biller_callbacks\nUNIQUE(biller_code, payment_reference)" as DB
+participant "AuditService" as AU
+participant "Payment module\n(Person 2)" as P
+
+B -> C : POST /api/v1/callbacks/TOPUPNET\nX-Callback-Token + JSON body
+C -> S : process(billerCode, rawBody, headers)
+S -> A : parseCallback(rawBody, headers)
+alt token missing or wrong
+  A --> S : 401 INVALID_CALLBACK_TOKEN
+  S --> C : error
+  C --> B : 401
+else body unreadable
+  A --> S : 400 INVALID_CALLBACK
+  C --> B : 400
+else valid
+  A --> S : BillerCallback(reference, CONFIRMED | REFUSED)
+  S -> DB : INSERT ... ON CONFLICT DO NOTHING
+  alt 1 row inserted (first callback)
+    S -> AU : log BILLER_CALLBACK_RECEIVED
+    S ->> P : BillerCallbackReceivedEvent (same transaction)
+    P -> P : SENT_TO_BILLER -> COMPLETED or FAILED\n(Ledger CHARGE or RELEASE)
+    S --> C : ACCEPTED
+  else 0 rows (duplicate callback)
+    S -> AU : logIndependent BILLER_CALLBACK_DUPLICATE_IGNORED\n(REQUIRES_NEW, survives rollback)
+    note right of S : No event is published:\nthe payment completes once.
+    S --> C : DUPLICATE_IGNORED
+  end
+  C --> B : 200 {"result": ...}
+end
+@enduml
