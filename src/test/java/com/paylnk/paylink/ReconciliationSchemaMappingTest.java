@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 // so a renamed column fails here instead of at the first INSERT.
 class ReconciliationSchemaMappingTest {
 
-    private static final String MIGRATION = "/db/migration/V5__create_fees_notifications_reconciliation_schema.sql";
+    private static final String MIGRATION = "/db/migration/V7__create_fees_notifications_reconciliation_schema.sql";
 
     @Test
     void feeTierMatchesMigration() throws IOException {
@@ -79,9 +79,11 @@ class ReconciliationSchemaMappingTest {
         }
     }
 
-    // Reads the first-level lines of "CREATE TABLE name ( ... );" and returns the column names
+    // Reads the first-level lines of "CREATE TABLE name ( ... );" and returns the
+    // column names
     private Set<String> columnsOf(String sql, String table) {
-        Matcher matcher = Pattern.compile("CREATE TABLE\\s+" + table + "\\s*\\((.*?)\\n\\);", Pattern.DOTALL).matcher(sql);
+        Matcher matcher = Pattern.compile("CREATE TABLE\\s+" + table + "\\s*\\((.*?)\\n\\);", Pattern.DOTALL)
+                .matcher(sql);
         Set<String> columns = new HashSet<>();
         if (!matcher.find()) {
             return columns;
