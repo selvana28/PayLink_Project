@@ -63,6 +63,18 @@ class ReconciliationServiceTest {
     }
 
     @Test
+    void shouldGenerateFileNameWhenNoneProvidedBecauseColumnIsNotNull() {
+        LocalDate date = LocalDate.of(2026, 12, 16);
+        when(runRepository.save(any(ReconciliationRun.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(paymentLookup.findPaymentsForReconciliation(1L, date)).thenReturn(List.of());
+
+        ReconciliationRun run = reconciliationService.reconcile(1L, date, List.of());
+
+        assertEquals("settlement-biller-1-2026-12-16", run.getFileReference());
+    }
+
+    @Test
     void shouldFlagDiscrepanciesIncludingPaylinkFailedBillerCompleted() {
         LocalDate date = LocalDate.of(2026, 12, 16);
         when(runRepository.save(any(ReconciliationRun.class)))
@@ -103,5 +115,46 @@ class ReconciliationServiceTest {
                 i -> "REF-ONLY-PAYLINK".equals(i.getExternalReference())
                         && i.getDiscrepancyType() == DiscrepancyType.MISSING_IN_BILLER));
         assertFalse(savedItems.isEmpty());
+    }
+
+    @Test
+    void shouldTreatBillerPaidAsMatchWithPaylinkCompleted() {
+        LocalDate date = LocalDate.of(2026, 12, 16);
+        when(runRepository.save(any(ReconciliationRun.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(paymentLookup.findPaymentsForReconciliation(3L, date))
+                .thenReturn(List.of(
+                        new ReconciliationPaymentLookup.PaymentSnapshot(
+                                301L, "REF-PAID", new BigDecimal("120.00"), "COMPLETED")));
+
+        List<SettlementRecord> settlement = List.of(
+                new SettlementRecord("REF-PAID", new BigDecimal("120.00"), "PAID"));
+
+        ReconciliationRun run = reconciliationService.reconcile(3L, date, "settlement-3.csv", settlement);
+
+        assertEquals(1, run.getTotalMatched());
+        assertEquals(0, run.getTotalDiscrepancies());
+        verify(itemRepository, never()).saveAll(anyList());
+    }
+
+    @Test
+    void shouldFlagAmountMismatchEvenWhenStatusesMatch() {
+        LocalDate date = LocalDate.of(2026, 12, 16);
+        when(runRepository.save(any(ReconciliationRun.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(itemRepository.saveAll(anyList()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(paymentLookup.findPaymentsForReconciliation(4L, date))
+                .thenReturn(List.of(
+                        new ReconciliationPaymentLookup.PaymentSnapshot(
+                                401L, "REF-AMT", new BigDecimal("100.00"), "COMPLETED")));
+
+        List<SettlementRecord> settlement = List.of(
+                new SettlementRecord("REF-AMT", new BigDecimal("90.00"), "SUCCESS"));
+
+        ReconciliationRun run = reconciliationService.reconcile(4L, date, "settlement-4.csv", settlement);
+
+        assertEquals(0, run.getTotalMatched());
+        assertEquals(1, run.getTotalDiscrepancies());
     }
 }

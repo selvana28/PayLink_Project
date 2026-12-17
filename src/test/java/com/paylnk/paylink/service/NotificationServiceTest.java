@@ -51,7 +51,7 @@ class NotificationServiceTest {
     }
 
     @Test
-    void shouldMarkFailedBeforeMaxAttemptsAndUndeliveredOnThirdFailure() {
+    void shouldMarkFailedBeforeMaxAttemptsAndUndeliveredWhenThirdRetryFails() {
         when(notificationRepository.save(any(Notification.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         doThrow(new RuntimeException("Gateway timeout"))
@@ -69,8 +69,13 @@ class NotificationServiceTest {
 
         Notification thirdAttempt = notificationService.attemptDelivery(secondAttempt);
         assertEquals(3, thirdAttempt.getAttemptCount());
-        assertEquals(NotificationStatus.UNDELIVERED, thirdAttempt.getStatus());
-        assertEquals("Gateway timeout", thirdAttempt.getLastError());
+        assertEquals(NotificationStatus.FAILED, thirdAttempt.getStatus());
+
+        // 4th attempt = 3rd retry: still failing -> UNDELIVERED (US-23)
+        Notification fourthAttempt = notificationService.attemptDelivery(thirdAttempt);
+        assertEquals(4, fourthAttempt.getAttemptCount());
+        assertEquals(NotificationStatus.UNDELIVERED, fourthAttempt.getStatus());
+        assertEquals("Gateway timeout", fourthAttempt.getLastError());
     }
 
     @Test

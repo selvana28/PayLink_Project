@@ -13,7 +13,8 @@ import java.util.List;
 @Service
 public class NotificationService {
 
-    public static final int MAX_ATTEMPTS = 3;
+    // 1 initial attempt + 3 retries; UNDELIVERED when the 3rd retry also fails (US-23)
+    public static final int MAX_ATTEMPTS = 4;
 
     private final NotificationRepository notificationRepository;
     private final NotificationSender notificationSender;

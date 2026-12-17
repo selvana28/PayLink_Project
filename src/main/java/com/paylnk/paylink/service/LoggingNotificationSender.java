@@ -3,11 +3,8 @@ package com.paylnk.paylink.service;
 import com.paylnk.paylink.domain.entity.Notification;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.stereotype.Component;
 
-@Component
-@ConditionalOnMissingBean(NotificationSender.class)
+// Default sender: only logs. Registered as a fallback bean in FallbackLookupConfig (not component-scanned).
 public class LoggingNotificationSender implements NotificationSender {
 
     private static final Logger log = LoggerFactory.getLogger(LoggingNotificationSender.class);

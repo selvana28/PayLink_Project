@@ -1,17 +1,24 @@
 package com.paylnk.paylink.listener;
 
 import com.paylnk.paylink.domain.enums.NotificationChannel;
-import com.paylnk.paylink.event.PaymentOutcomeEvent;
+import com.paylnk.paylink.event.PaymentEvent;
+import com.paylnk.paylink.event.PaymentEventType;
 import com.paylnk.paylink.service.NotificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
+// Consumes payment events from RabbitMQ and creates one notification per channel
 @Component
 public class PaymentEventListener {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentEventListener.class);
+
+    // Used when the event does not say which channels the customer wants
+    static final List<NotificationChannel> DEFAULT_CHANNELS = List.of(NotificationChannel.SMS, NotificationChannel.PUSH);
 
     private final NotificationService notificationService;
 
@@ -20,37 +27,31 @@ public class PaymentEventListener {
     }
 
     @RabbitListener(queues = "${paylink.messaging.notifications-queue:paylink.notifications.queue}")
-    public void handlePaymentOutcome(PaymentOutcomeEvent event) {
-        if (event == null || event.getAccountId() == null || event.getStatus() == null) {
-            log.warn("Ignored malformed payment outcome event: {}", event);
+    public void handlePaymentEvent(PaymentEvent event) {
+        if (event == null || event.accountId() == null || event.eventType() == null) {
+            log.warn("Ignored malformed payment event: {}", event);
             return;
         }
 
-        String status = event.getStatus().trim().toUpperCase();
-        if ("COMPLETED".equals(status)) {
+        String templatePrefix = templatePrefix(event.eventType());
+        List<NotificationChannel> channels = event.preferredChannels() != null && !event.preferredChannels().isEmpty()
+                ? event.preferredChannels()
+                : DEFAULT_CHANNELS;
+
+        for (NotificationChannel channel : channels) {
             notificationService.createAndDispatch(
-                    event.getPaymentId(),
-                    event.getAccountId(),
-                    NotificationChannel.SMS,
-                    "PAYMENT_COMPLETED_SMS");
-            notificationService.createAndDispatch(
-                    event.getPaymentId(),
-                    event.getAccountId(),
-                    NotificationChannel.PUSH,
-                    "PAYMENT_COMPLETED_PUSH");
-        } else if ("FAILED".equals(status)) {
-            notificationService.createAndDispatch(
-                    event.getPaymentId(),
-                    event.getAccountId(),
-                    NotificationChannel.SMS,
-                    "PAYMENT_FAILED_SMS");
-            notificationService.createAndDispatch(
-                    event.getPaymentId(),
-                    event.getAccountId(),
-                    NotificationChannel.PUSH,
-                    "PAYMENT_FAILED_PUSH");
-        } else {
-            log.debug("No completion/failure notification dispatched for payment status: {}", status);
+                    event.paymentId(),
+                    event.accountId(),
+                    channel,
+                    templatePrefix + "_" + channel.name());
         }
+    }
+
+    private String templatePrefix(PaymentEventType eventType) {
+        return switch (eventType) {
+            case PAYMENT_COMPLETED -> "PAYMENT_COMPLETED";
+            case PAYMENT_FAILED -> "PAYMENT_FAILED";
+            case REFUND_COMPLETED -> "REFUND_COMPLETED";
+        };
     }
 }

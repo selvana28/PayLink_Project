@@ -1,20 +1,30 @@
 package com.paylnk.paylink.service;
 
 import com.paylnk.paylink.config.FeeAndCommissionProperties;
+import com.paylnk.paylink.domain.enums.FeeType;
+import com.paylnk.paylink.dto.FeeCalculationRequest;
+import com.paylnk.paylink.dto.FeeTierDto;
+import com.paylnk.paylink.service.fee.FeeCalculatorService;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 
+// Config-driven facade: maps a biller category to the default rules in application properties and delegates
+// the actual calculation (Strategy pattern + promotion) to FeeCalculatorService, so there is a single fee engine.
 @Service
 public class FeeCalculationService {
 
-    private final FeeAndCommissionProperties properties;
+    private static final BigDecimal HUNDRED = new BigDecimal("100");
 
-    public FeeCalculationService(FeeAndCommissionProperties properties) {
+    private final FeeAndCommissionProperties properties;
+    private final FeeCalculatorService calculator;
+
+    public FeeCalculationService(FeeAndCommissionProperties properties, FeeCalculatorService calculator) {
         this.properties = properties;
+        this.calculator = calculator;
     }
 
     public BigDecimal calculateFee(String serviceOrBillerCategory,
@@ -26,32 +36,42 @@ public class FeeCalculationService {
         }
 
         Instant timestamp = atTime != null ? atTime : Instant.now();
-        if (isPromotionActive(billerCode, timestamp)) {
-            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        }
-
-        String normalized = serviceOrBillerCategory != null
+        String category = serviceOrBillerCategory != null
                 ? serviceOrBillerCategory.trim().toUpperCase(Locale.ROOT)
                 : "";
 
-        BigDecimal fee;
-        if ("ELECTRICITY".equals(normalized) || "WATER".equals(normalized)) {
-            fee = properties.getFixedUtilityFee();
-        } else if ("MOBILE_TOPUP".equals(normalized) || "MOBILE".equals(normalized)) {
-            BigDecimal percentageFee = amount.multiply(properties.getMobilePercentage())
-                    .setScale(2, RoundingMode.HALF_UP);
-            fee = percentageFee.max(properties.getMobileMinFee());
-        } else if ("INTERNET".equals(normalized)) {
-            if (amount.compareTo(properties.getInternetThreshold()) <= 0) {
-                fee = properties.getInternetLowFee();
-            } else {
-                fee = properties.getInternetHighFee();
-            }
-        } else {
-            fee = properties.getFixedUtilityFee();
+        FeeType type = FeeType.FIXED;
+        BigDecimal feeValue = properties.getFixedUtilityFee();
+        BigDecimal minFee = null;
+        List<FeeTierDto> tiers = List.of();
+
+        if ("MOBILE_TOPUP".equals(category) || "MOBILE".equals(category)) {
+            type = FeeType.PERCENTAGE;
+            // properties hold a fraction (0.015); the percentage strategy expects percent (1.5)
+            feeValue = properties.getMobilePercentage().multiply(HUNDRED);
+            minFee = properties.getMobileMinFee();
+        } else if ("INTERNET".equals(category)) {
+            type = FeeType.TIERED;
+            feeValue = null;
+            tiers = List.of(
+                    new FeeTierDto(1, properties.getInternetThreshold(), properties.getInternetLowFee()),
+                    new FeeTierDto(2, null, properties.getInternetHighFee()));
         }
 
-        return fee.setScale(2, RoundingMode.HALF_UP);
+        FeeCalculationRequest request = new FeeCalculationRequest(
+                null,
+                null,
+                amount,
+                type,
+                feeValue,
+                minFee,
+                tiers,
+                isPromotionActive(billerCode, timestamp),
+                null,
+                null,
+                timestamp);
+
+        return calculator.calculate(request).feeAmount();
     }
 
     public boolean isPromotionActive(String billerCode, Instant atTime) {

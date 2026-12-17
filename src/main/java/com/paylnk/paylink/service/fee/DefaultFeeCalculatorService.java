@@ -3,6 +3,7 @@ package com.paylnk.paylink.service.fee;
 import com.paylnk.paylink.domain.enums.FeeType;
 import com.paylnk.paylink.dto.FeeCalculationRequest;
 import com.paylnk.paylink.dto.FeeCalculationResult;
+import com.paylnk.paylink.service.CommissionService;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -17,11 +18,11 @@ import java.util.stream.Collectors;
 @Service
 public class DefaultFeeCalculatorService implements FeeCalculatorService {
 
-    private static final BigDecimal AGENT_COMMISSION_RATE = new BigDecimal("0.40");
-
     private final Map<FeeType, FeeCalculationStrategy> strategies;
+    private final CommissionService commissionService;
 
-    public DefaultFeeCalculatorService(List<FeeCalculationStrategy> strategyList) {
+    public DefaultFeeCalculatorService(List<FeeCalculationStrategy> strategyList, CommissionService commissionService) {
+        this.commissionService = commissionService;
         this.strategies = strategyList.stream()
                 .collect(Collectors.toMap(FeeCalculationStrategy::supportedType, Function.identity()));
     }
@@ -48,10 +49,9 @@ public class DefaultFeeCalculatorService implements FeeCalculatorService {
             feeAmount = strategy.calculate(request).setScale(2, RoundingMode.HALF_UP);
         }
 
-        BigDecimal commissionAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        if (request.agentAccountId() != null && feeAmount.compareTo(BigDecimal.ZERO) > 0) {
-            commissionAmount = feeAmount.multiply(AGENT_COMMISSION_RATE).setScale(2, RoundingMode.HALF_UP);
-        }
+        // Commission rate comes from configuration (paylink.fees.agent-commission-rate) via CommissionService
+        BigDecimal commissionAmount = commissionService.calculateAgentCommission(
+                feeAmount, request.agentAccountId(), true);
 
         BigDecimal totalAmount = normalizedBillAmount.add(feeAmount).setScale(2, RoundingMode.HALF_UP);
 

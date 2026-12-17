@@ -20,7 +20,7 @@ The payment service directly invokes `NotificationService`, fee/commission recor
 - **Cons:** Notification provider downtime or slowness directly degrades payment latency; retry loops block application threads; tight coupling makes adding new post-payment consumers harder.
 
 ### Option 2: Event-Driven Architecture using RabbitMQ (Chosen)
-After persisting the payment state transition, PayLink publishes a `PaymentOutcomeEvent` to RabbitMQ. Dedicated consumers (`PaymentEventListener`) asynchronously handle notifications (with 3 retries before marking `UNDELIVERED`) and post-payment processing, while nightly reconciliation verifies final consistency against biller settlement files.
+After persisting the payment state transition, PayLink publishes a `PaymentEvent` to RabbitMQ. Dedicated consumers (`PaymentEventListener`) asynchronously handle notifications (with 3 retries before marking `UNDELIVERED`) and post-payment processing, while nightly reconciliation verifies final consistency against biller settlement files.
 - **Pros:**
   - Keeps the core payment path fast and resilient to SMS/Email provider outages (Hard Case 5).
   - Decouples producers (`PaymentProcessing`) from consumers (`Notifications`, `Reconciliation`, `AdminStats`).

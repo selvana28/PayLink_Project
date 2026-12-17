@@ -1,7 +1,7 @@
 # Quality Attributes Analysis — PayLink Architecture
 
 ## 1. Performance (Target: 100 payments/sec sustained for 1 minute)
-- **Architectural Support:** Core payment processing executes only essential synchronous operations (fraud checks, wallet hold, biller call, ledger update) and offloads non-critical post-payment tasks—such as SMS/Email notifications and downstream analytics—asynchronously via **RabbitMQ** (`PaymentOutcomeEvent`).
+- **Architectural Support:** Core payment processing executes only essential synchronous operations (fraud checks, wallet hold, biller call, ledger update) and offloads non-critical post-payment tasks—such as SMS/Email notifications and downstream analytics—asynchronously via **RabbitMQ** (`PaymentEvent`).
 - **Database & Calculation Efficiency:** Fee calculations (`Strategy` pattern: Fixed 2.50 EGP, Percentage 1.5% min 1 EGP, Tiered 2/4 EGP, and configurable promotions) and commission calculations (40% of fee) use exact `BigDecimal` arithmetic in memory with lightweight database persistence, avoiding heavy locks on the critical path.
 - **Bottleneck Mitigation:** Decoupling slow external notification providers prevents thread pool exhaustion during traffic spikes on peak bill-payment days.
 

@@ -9,6 +9,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -21,10 +22,10 @@ public class ReconciliationRun {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "biller_id")
+    @Column(name = "biller_id", nullable = false)
     private Long billerId;
 
-    @Column(name = "run_date", nullable = false)
+    @Column(name = "settlement_date", nullable = false)
     private LocalDate runDate;
 
     @Enumerated(EnumType.STRING)
@@ -37,13 +38,14 @@ public class ReconciliationRun {
     @Column(name = "total_discrepancies", nullable = false)
     private Integer totalDiscrepancies = 0;
 
-    @Column(name = "file_reference", length = 255)
+    @Column(name = "file_name", nullable = false, length = 200)
     private String fileReference;
 
-    @Column(name = "started_at", nullable = false, updatable = false)
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant startedAt;
 
-    @Column(name = "completed_at")
+    // No column for this in V5 / ER diagram: kept in memory only for the current run
+    @Transient
     private Instant completedAt;
 
     protected ReconciliationRun() {

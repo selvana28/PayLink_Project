@@ -9,6 +9,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -21,35 +22,36 @@ public class ReconciliationItem {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "run_id", nullable = false)
+    @Column(name = "reconciliation_run_id", nullable = false)
     private Long runId;
 
     @Column(name = "payment_id")
     private Long paymentId;
 
-    @Column(name = "external_reference", length = 120)
+    @Column(name = "biller_reference", length = 120)
     private String externalReference;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "discrepancy_type", nullable = false, length = 30)
+    @Column(name = "discrepancy_type", nullable = false, length = 40)
     private DiscrepancyType discrepancyType;
 
-    @Column(name = "expected_amount", precision = 19, scale = 2)
+    @Column(name = "system_amount", precision = 18, scale = 2)
     private BigDecimal expectedAmount;
 
-    @Column(name = "actual_amount", precision = 19, scale = 2)
+    @Column(name = "biller_amount", precision = 18, scale = 2)
     private BigDecimal actualAmount;
 
-    @Column(name = "expected_status", length = 40)
+    @Column(name = "paylink_status", length = 20)
     private String expectedStatus;
 
-    @Column(name = "actual_status", length = 40)
+    @Column(name = "biller_status", length = 30)
     private String actualStatus;
 
     @Column(name = "resolved", nullable = false)
     private Boolean resolved = false;
 
-    @Column(name = "created_at", nullable = false, updatable = false)
+    // reconciliation_items has no created_at column in V5 / ER diagram
+    @Transient
     private Instant createdAt;
 
     protected ReconciliationItem() {

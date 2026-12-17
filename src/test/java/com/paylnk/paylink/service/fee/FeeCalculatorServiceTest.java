@@ -1,9 +1,11 @@
 package com.paylnk.paylink.service.fee;
 
+import com.paylnk.paylink.config.FeeAndCommissionProperties;
 import com.paylnk.paylink.domain.enums.FeeType;
 import com.paylnk.paylink.dto.FeeCalculationRequest;
 import com.paylnk.paylink.dto.FeeCalculationResult;
 import com.paylnk.paylink.dto.FeeTierDto;
+import com.paylnk.paylink.service.CommissionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -25,7 +27,9 @@ class FeeCalculatorServiceTest {
                 new FixedFeeStrategy(),
                 new PercentageFeeStrategy(),
                 new TieredFeeStrategy());
-        feeCalculatorService = new DefaultFeeCalculatorService(strategies);
+        feeCalculatorService = new DefaultFeeCalculatorService(
+                strategies,
+                new CommissionService(new FeeAndCommissionProperties()));
     }
 
     @Test

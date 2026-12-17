@@ -50,6 +50,7 @@ public class ReconciliationService {
             List<SettlementRecord> settlementRecords) {
         LocalDate effectiveDate = runDate != null ? runDate : LocalDate.now();
         Instant startedAt = Instant.now();
+        String effectiveFileName = resolveFileName(billerId, effectiveDate, fileReference);
 
         ReconciliationRun run = new ReconciliationRun(
                 billerId,
@@ -57,7 +58,7 @@ public class ReconciliationService {
                 RunStatus.RUNNING,
                 0,
                 0,
-                fileReference,
+                effectiveFileName,
                 startedAt,
                 null);
         run = runRepository.save(run);
@@ -176,14 +177,26 @@ public class ReconciliationService {
         }
     }
 
+    // reconciliation_runs.file_name is NOT NULL (max 200), so fall back to a generated name
+    private String resolveFileName(Long billerId, LocalDate date, String fileReference) {
+        String name = fileReference != null && !fileReference.isBlank()
+                ? fileReference.trim()
+                : "settlement-biller-" + billerId + "-" + date;
+        return name.length() > 200 ? name.substring(0, 200) : name;
+    }
+
+    // Compare statuses in PayLink's vocabulary: biller words like PAID/SUCCESS mean COMPLETED, so they
+    // must not be flagged against a COMPLETED payment. Raw statuses are still stored on the item for support.
     private boolean isStatusMismatch(String paylinkStatus, String billerStatus) {
-        boolean billerSettled = "COMPLETED".equals(billerStatus) || "PAID".equals(billerStatus)
-                || "SUCCESS".equals(billerStatus);
-        boolean paylinkFailed = "FAILED".equals(paylinkStatus);
-        if (billerSettled && paylinkFailed) {
-            return true;
-        }
-        return !paylinkStatus.equals(billerStatus);
+        return !toPaylinkStatus(paylinkStatus).equals(toPaylinkStatus(billerStatus));
+    }
+
+    private String toPaylinkStatus(String status) {
+        return switch (status) {
+            case "PAID", "SUCCESS", "SUCCEEDED", "CONFIRMED", "COMPLETED" -> "COMPLETED";
+            case "FAILED", "REFUSED", "DECLINED", "ERROR" -> "FAILED";
+            default -> status;
+        };
     }
 
     private ReconciliationItem buildItem(Long runId,

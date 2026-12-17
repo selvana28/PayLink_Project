@@ -1,11 +1,17 @@
 package com.paylnk.paylink.service;
 
 import com.paylnk.paylink.config.FeeAndCommissionProperties;
+import com.paylnk.paylink.service.fee.DefaultFeeCalculatorService;
+import com.paylnk.paylink.service.fee.FeeCalculatorService;
+import com.paylnk.paylink.service.fee.FixedFeeStrategy;
+import com.paylnk.paylink.service.fee.PercentageFeeStrategy;
+import com.paylnk.paylink.service.fee.TieredFeeStrategy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -18,7 +24,10 @@ class FeeCalculationServiceTest {
     @BeforeEach
     void setUp() {
         properties = new FeeAndCommissionProperties();
-        feeCalculationService = new FeeCalculationService(properties);
+        FeeCalculatorService calculator = new DefaultFeeCalculatorService(
+                List.of(new FixedFeeStrategy(), new PercentageFeeStrategy(), new TieredFeeStrategy()),
+                new CommissionService(properties));
+        feeCalculationService = new FeeCalculationService(properties, calculator);
     }
 
     @Test
