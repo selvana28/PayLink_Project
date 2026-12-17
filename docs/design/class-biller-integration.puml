@@ -1,0 +1,63 @@
+@startuml
+title PayLink - Biller integration (Adapter + Factory)
+hide empty members
+skinparam shadowing false
+skinparam linetype polyline
+
+package "biller.integration" {
+  class BillerGateway <<entry point for Payment module>> {
+    +inquire(serviceId, fields) : BillerInquiryResult
+    +submitPayment(serviceId, request) : BillerPaymentResult
+    +queryStatus(billerCode, reference) : BillerPaymentResult
+  }
+  interface BillerAdapter <<Adapter>> {
+    +billerCode() : String
+    +inquire(req) : BillerInquiryResult
+    +submitPayment(req) : BillerPaymentResult
+    +queryStatus(reference) : BillerPaymentResult
+    +supportsCallbacks() : boolean
+    +parseCallback(body, headers) : BillerCallback
+  }
+  class ElectroCoAdapter {
+    REST/JSON, v2: piasters + signature
+  }
+  class ElectroCoRequestSigner
+  class AquaCoAdapter {
+    SOAP/XML, fault = refusal
+  }
+  class TopUpNetAdapter {
+    async REST/JSON + callback token
+  }
+  class BillerAdapterFactory <<Factory>> {
+    +forBiller(code) : BillerAdapter
+    +supports(code) : boolean
+  }
+  class BillerCallbackService
+  enum BillerPaymentStatus {
+    CONFIRMED
+    REFUSED
+    PENDING
+    UNKNOWN
+    NOT_FOUND
+  }
+}
+
+package "biller.catalog" {
+  class Biller
+  class BillerService
+  class BillerCatalogService
+}
+
+BillerGateway --> BillerAdapterFactory
+BillerGateway --> BillerCatalogService
+BillerAdapterFactory o-- "0..*" BillerAdapter : collected by Spring
+BillerAdapter <|.. ElectroCoAdapter
+BillerAdapter <|.. AquaCoAdapter
+BillerAdapter <|.. TopUpNetAdapter
+ElectroCoAdapter --> ElectroCoRequestSigner
+BillerCallbackService --> BillerAdapterFactory
+Biller "1" -- "1..*" BillerService
+BillerCatalogService --> Biller
+BillerCatalogService --> BillerService
+
+@enduml

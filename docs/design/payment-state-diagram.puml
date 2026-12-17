@@ -18,7 +18,7 @@ FUNDS_HELD --> SENT_TO_BILLER : Biller adapter invoked\n(funds remain held)
 
 SENT_TO_BILLER --> COMPLETED : Immediate confirmation\n(e.g., ElectroCo) or async success callback\n(Ledger CHARGE + FEE_INCOME + COMMISSION)
 SENT_TO_BILLER --> FAILED : Biller explicit error / rejection\nor async failure callback
-SENT_TO_BILLER --> UNKNOWN : Timeout (>10s) or\nambiguous response (funds stay held)
+SENT_TO_BILLER --> UNKNOWN : Timeout (>10s) or\nambiguous response (funds stay held)\nor async biller sent no callback\nwithin 30 minutes (Q11)
 
 UNKNOWN --> COMPLETED : Retry or reconciliation\nconfirms payment succeeded
 UNKNOWN --> FAILED : Retry or reconciliation\nconfirms payment failed / not found
