@@ -1,11 +1,22 @@
 package com.paylnk.paylink.service;
 
+import com.paylnk.paylink.domain.entity.Account;
 import com.paylnk.paylink.domain.entity.ReconciliationItem;
 import com.paylnk.paylink.domain.entity.ReconciliationRun;
+import com.paylnk.paylink.domain.enums.AccountRole;
+import com.paylnk.paylink.domain.enums.ActorType;
 import com.paylnk.paylink.domain.enums.DiscrepancyType;
+import com.paylnk.paylink.domain.enums.PaymentStatus;
 import com.paylnk.paylink.domain.enums.RunStatus;
+import com.paylnk.paylink.exception.PaylinkException;
+import com.paylnk.paylink.exception.ResourceNotFoundException;
 import com.paylnk.paylink.repository.ReconciliationItemRepository;
 import com.paylnk.paylink.repository.ReconciliationRunRepository;
+import com.paylnk.paylink.service.payment.PaymentOutcomeHandler;
+import com.paylnk.paylink.service.payment.PaymentSubmissionTx;
+import com.paylnk.paylink.service.payment.TxResult;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,6 +25,7 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -24,26 +36,93 @@ import java.util.Set;
 @Service
 public class ReconciliationService {
 
+    private static final Set<PaymentStatus> ONLY_UNKNOWN = EnumSet.of(PaymentStatus.UNKNOWN);
+
     private final ReconciliationRunRepository runRepository;
     private final ReconciliationItemRepository itemRepository;
     private final ReconciliationPaymentLookup paymentLookup;
+    private final PaymentSubmissionTx paymentSubmissionTx;
+    private final PaymentOutcomeHandler paymentOutcomeHandler;
+    private final AccountService accountService;
+    private final AuditService auditService;
 
     public ReconciliationService(ReconciliationRunRepository runRepository,
             ReconciliationItemRepository itemRepository,
             ReconciliationPaymentLookup paymentLookup) {
+        this(runRepository, itemRepository, paymentLookup, null, null, null, null);
+    }
+
+    @Autowired
+    public ReconciliationService(ReconciliationRunRepository runRepository,
+            ReconciliationItemRepository itemRepository,
+            ReconciliationPaymentLookup paymentLookup,
+            PaymentSubmissionTx paymentSubmissionTx,
+            PaymentOutcomeHandler paymentOutcomeHandler,
+            AccountService accountService,
+            AuditService auditService) {
         this.runRepository = runRepository;
         this.itemRepository = itemRepository;
         this.paymentLookup = paymentLookup;
+        this.paymentSubmissionTx = paymentSubmissionTx;
+        this.paymentOutcomeHandler = paymentOutcomeHandler;
+        this.accountService = accountService;
+        this.auditService = auditService;
     }
 
-    @Transactional
     public ReconciliationRun reconcile(Long billerId,
             LocalDate runDate,
             List<SettlementRecord> settlementRecords) {
         return reconcile(billerId, runDate, null, settlementRecords);
     }
 
-    @Transactional
+    public ReconciliationRun reconcileCsv(Long billerId,
+            LocalDate runDate,
+            String fileReference,
+            String csvContent) {
+        List<SettlementRecord> records = parseSettlementCsv(csvContent);
+        return reconcile(billerId, runDate, fileReference, records);
+    }
+
+    public List<SettlementRecord> parseSettlementCsv(String csvContent) {
+        if (csvContent == null || csvContent.isBlank()) {
+            return List.of();
+        }
+        List<SettlementRecord> records = new ArrayList<>();
+        String[] lines = csvContent.replace("\r", "").split("\n");
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].trim();
+            if (line.isEmpty()) {
+                continue;
+            }
+            String[] parts = line.split(",");
+            if (parts.length < 3) {
+                throw new PaylinkException("INVALID_SETTLEMENT_CSV",
+                        "Invalid settlement CSV line " + (i + 1) + ": expected reference,amount,status",
+                        HttpStatus.BAD_REQUEST);
+            }
+            String ref = parts[0].trim();
+            String amountStr = parts[1].trim();
+            String status = parts[2].trim();
+            if (i == 0 && ("biller_reference".equalsIgnoreCase(ref)
+                    || "billerReference".equalsIgnoreCase(ref)
+                    || "reference".equalsIgnoreCase(ref))) {
+                continue;
+            }
+            BigDecimal amount;
+            try {
+                amount = new BigDecimal(amountStr);
+            } catch (NumberFormatException ex) {
+                throw new PaylinkException("INVALID_SETTLEMENT_CSV",
+                        "Invalid amount on CSV line " + (i + 1) + ": " + amountStr,
+                        HttpStatus.BAD_REQUEST);
+            }
+            records.add(new SettlementRecord(ref, amount, status));
+        }
+        return records;
+    }
+
+    // Intentionally NOT @Transactional: UNKNOWN resolution delegates to PaymentSubmissionTx / PaymentOutcomeHandler
+    // which each manage their own isolated TX5 / TX6 + refund transactions.
     public ReconciliationRun reconcile(Long billerId,
             LocalDate runDate,
             String fileReference,
@@ -108,6 +187,16 @@ public class ReconciliationService {
                 String paylinkStatus = normalizeStatus(paylinkPayment.status());
 
                 boolean amountMismatch = paylinkAmount.compareTo(billerAmount) != 0;
+
+                // Diagrams 02 & 06: settlement file resolves UNKNOWN payments when amounts agree
+                if ("UNKNOWN".equals(paylinkStatus) && !amountMismatch) {
+                    String resolvedStatus = tryResolveUnknownFromSettlement(
+                            paylinkPayment.paymentId(), ref, billerStatus);
+                    if (resolvedStatus != null) {
+                        paylinkStatus = resolvedStatus;
+                    }
+                }
+
                 boolean statusMismatch = isStatusMismatch(paylinkStatus, billerStatus);
 
                 if (!amountMismatch && !statusMismatch) {
@@ -148,6 +237,13 @@ public class ReconciliationService {
                 if (!seenSettlementRefs.contains(normalizedRef)) {
                     BigDecimal paylinkAmount = normalizeMoney(paylinkPayment.amount());
                     String paylinkStatus = normalizeStatus(paylinkPayment.status());
+
+                    // Diagrams 02 & 06: UNKNOWN with no payment in the biller file -> FAILED + release hold
+                    if ("UNKNOWN".equals(paylinkStatus)
+                            && tryFailUnknownMissingInBiller(paylinkPayment.paymentId())) {
+                        continue;
+                    }
+
                     itemsToSave.add(buildItem(
                             run.getId(),
                             paylinkPayment.paymentId(),
@@ -175,6 +271,96 @@ public class ReconciliationService {
             runRepository.save(run);
             throw ex;
         }
+    }
+
+    @Transactional
+    public ReconciliationItem resolveDiscrepancy(Long itemId, Long actorAccountId, String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new PaylinkException("REASON_REQUIRED", "A resolution reason is required", HttpStatus.BAD_REQUEST);
+        }
+        Account actor = null;
+        if (accountService != null) {
+            if (actorAccountId == null) {
+                throw new PaylinkException("ACTOR_REQUIRED", "actorAccountId is required", HttpStatus.BAD_REQUEST);
+            }
+            actor = accountService.getAccount(actorAccountId);
+            if (actor.getRole() != AccountRole.SUPPORT && actor.getRole() != AccountRole.ADMIN) {
+                throw new PaylinkException("FORBIDDEN",
+                        "Only Support or Admin can resolve reconciliation discrepancies", HttpStatus.FORBIDDEN);
+            }
+        }
+
+        ReconciliationItem item = itemRepository.findById(itemId)
+                .orElseThrow(() -> new ResourceNotFoundException("Reconciliation item not found: " + itemId));
+
+        if (!Boolean.TRUE.equals(item.getResolved())) {
+            item.setResolved(true);
+            item = itemRepository.save(item);
+            if (auditService != null) {
+                String safeReason = reason.length() <= 255 ? reason : reason.substring(0, 255);
+                auditService.log(actor, actor != null ? ActorType.USER : ActorType.SYSTEM,
+                        "RECONCILIATION_ITEM_RESOLVED", "RECONCILIATION_ITEM",
+                        String.valueOf(item.getId()), safeReason, "false", "true", null);
+            }
+        }
+        return item;
+    }
+
+    @Transactional(readOnly = true)
+    public ReconciliationRun getRun(Long runId) {
+        return runRepository.findById(runId)
+                .orElseThrow(() -> new ResourceNotFoundException("Reconciliation run not found: " + runId));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReconciliationRun> listRuns(Long billerId, LocalDate runDate) {
+        if (billerId != null && runDate != null) {
+            return runRepository.findByBillerIdAndRunDate(billerId, runDate);
+        }
+        if (runDate != null) {
+            return runRepository.findByRunDate(runDate);
+        }
+        return runRepository.findAll();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReconciliationItem> listItems(Long runId, boolean unresolvedOnly) {
+        getRun(runId);
+        return unresolvedOnly
+                ? itemRepository.findByRunIdAndResolved(runId, false)
+                : itemRepository.findByRunId(runId);
+    }
+
+    private String tryResolveUnknownFromSettlement(Long paymentId, String billerRef, String billerStatus) {
+        if (paymentId == null) {
+            return null;
+        }
+        String mapped = toPaylinkStatus(billerStatus);
+        if ("COMPLETED".equals(mapped) && paymentSubmissionTx != null) {
+            TxResult result = paymentSubmissionTx.complete(
+                    paymentId, billerRef, ONLY_UNKNOWN, "RECONCILIATION_CONFIRMED");
+            if (result == TxResult.APPLIED) {
+                return "COMPLETED";
+            }
+        } else if ("FAILED".equals(mapped) && paymentOutcomeHandler != null) {
+            TxResult result = paymentOutcomeHandler.failAndRefund(
+                    paymentId, "Reconciliation: biller reported " + billerStatus,
+                    ONLY_UNKNOWN, "RECONCILIATION_REFUSED");
+            if (result == TxResult.APPLIED) {
+                return "FAILED";
+            }
+        }
+        return null;
+    }
+
+    private boolean tryFailUnknownMissingInBiller(Long paymentId) {
+        if (paymentId == null || paymentOutcomeHandler == null) {
+            return false;
+        }
+        TxResult result = paymentOutcomeHandler.failAndRefund(
+                paymentId, "Reconciliation: payment not found in biller settlement file",
+                ONLY_UNKNOWN, "RECONCILIATION_NO_PAYMENT");
+        return result == TxResult.APPLIED;
     }
 
     // reconciliation_runs.file_name is NOT NULL (max 200), so fall back to a generated name

@@ -24,7 +24,7 @@ Save and run with `k6 run load-test.js` while the Docker Compose stack is runnin
 ```javascript
 import http from 'k6/http';
 import { check } from 'k6';
-import { uuidv4 } from '[https://jslib.k6.io/k6-utils/1.4.0/index.js](https://jslib.k6.io/k6-utils/1.4.0/index.js)';
+import { uuidv4 } from 'https://jslib.k6.io/k6-utils/1.4.0/index.js';
 
 export const options = {
   scenarios: {
@@ -45,22 +45,24 @@ export const options = {
 
 export default function () {
   const payload = JSON.stringify({
-    accountId: Math.floor(Math.random() * 2000) + 1,
-    billerCode: 'ELECTROCO',
-    serviceCode: 'ELEC_BILL',
-    referenceNumber: `MTR-${Math.floor(Math.random() * 100000)}`,
+    billerServiceId: 1, // 1 = ElectroCo Electricity, 2 = AquaCo Water, 3 = TopUpNet Mobile Top-Up
+    subscriberIdentifier: `MTR-${Math.floor(Math.random() * 100000)}`,
     amount: 100.00,
+    idempotencyKey: uuidv4(),
+    payerAccountId: Math.floor(Math.random() * 2000) + 1,
+    agentAccountId: null,
+    fields: {},
   });
 
   const params = {
     headers: {
       'Content-Type': 'application/json',
-      'Idempotency-Key': uuidv4(),
     },
   };
 
-  const res = http.post('http://localhost:8080/api/payments', payload, params);
+  const res = http.post('http://localhost:8080/api/v1/payments', payload, params);
   check(res, {
-    'status is 200 or 201': (r) => r.status === 200 || r.status === 201,
+    'status is 200': (r) => r.status === 200,
   });
 }
+```

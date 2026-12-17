@@ -25,8 +25,18 @@ public class CommissionService {
             return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         }
 
+        return calculateAgentCommission(serviceFee, true, properties.getAgentCommissionRate());
+    }
+
+    public BigDecimal calculateAgentCommission(BigDecimal serviceFee,
+            boolean agentPresent,
+            BigDecimal commissionRate) {
+        if (!agentPresent || serviceFee == null || serviceFee.compareTo(BigDecimal.ZERO) <= 0) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        BigDecimal effectiveRate = commissionRate != null ? commissionRate : properties.getAgentCommissionRate();
         return serviceFee
-                .multiply(properties.getAgentCommissionRate())
+                .multiply(effectiveRate)
                 .setScale(2, RoundingMode.HALF_UP);
     }
 }
