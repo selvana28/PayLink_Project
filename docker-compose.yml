@@ -58,6 +58,7 @@ services:
       PAYLINK_BILLERS_TOPUPNET_BASE_URL: http://topupnet-mock:9003
       PAYLINK_BILLERS_CALLBACK_BASE_URL: http://app:8080
       PAYLINK_BILLERS_TOPUPNET_CALLBACK_TOKEN: ${TOPUPNET_CALLBACK_TOKEN:-topupnet-callback-secret}
+      SERVER_SHUTDOWN: graceful
     depends_on:
       db:
         condition: service_healthy
@@ -70,6 +71,19 @@ services:
       topupnet-mock:
         condition: service_healthy
     restart: unless-stopped
+    stop_grace_period: 20s
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
 
   # ---- Mock billers (one image, three containers) ----
   electroco-mock:
@@ -88,7 +102,7 @@ services:
           "CMD",
           "bash",
           "-c",
-          "exec 3<>/dev/tcp/localhost/9001 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q 200",
+          "exec 3<>/dev/tcp/127.0.0.1/9001 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q 200",
         ]
       interval: 5s
       timeout: 3s
@@ -112,7 +126,7 @@ services:
           "CMD",
           "bash",
           "-c",
-          "exec 3<>/dev/tcp/localhost/9002 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q 200",
+          "exec 3<>/dev/tcp/127.0.0.1/9002 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q 200",
         ]
       interval: 5s
       timeout: 3s
@@ -136,7 +150,7 @@ services:
           "CMD",
           "bash",
           "-c",
-          "exec 3<>/dev/tcp/localhost/9003 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q 200",
+          "exec 3<>/dev/tcp/127.0.0.1/9003 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q 200",
         ]
       interval: 5s
       timeout: 3s

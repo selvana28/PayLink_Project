@@ -12,9 +12,9 @@
 
 | Team member                   | Student ID | Phase 2 responsibility                                           |
 | ----------------------------- | ---------: | ---------------------------------------------------------------- |
-| Maryam Samy Abdelmoaty        |   20243084 | Swagger/OpenAPI, JaCoCo coverage, Payment Tests, Design Patterns          |
-| Malak Gamal Darder            |   20240609 | Final Git Tag                                          |
-| Hend Abdelrahman Abdelmotaleb |   20242389 | CI/CD, deployment, performance, quality analysis and prompt log |
+| Hend Abdelrahman Abdelmotaleb |   20240609 | Swagger/OpenAPI, JaCoCo coverage, Payment Tests, Design Patterns          |
+| Malak Gamal Darder            |   20243084 | Final Git Tag                                          |
+| Maryam Samy Abdelmoaty |   20242389 | CI/CD, deployment, performance, quality analysis and prompt log |
 | Selvana GadEl-rab Engil       |   20242158 | Biller Integration Tests, Reconciliation Tests, ADRs, README and Final Report |
 
 ---
@@ -93,7 +93,7 @@ The five patterns below are mapped to implementation areas in the submitted sour
 - **State:** guarded database transitions and audit records protect the payment lifecycle from illegal or competing updates.
 - **Observer:** publishing post-commit events prevents notification delivery from becoming part of the core payment transaction.
 
-> **Pattern documentation:** Maryam should ensure `docs/patterns.md` contains the full required evidence for all five patterns: problem, code before, AI prompt and answer, critique of unnecessary/risky output, final code and a folder-mapping table.
+> **Pattern documentation:** Hend should ensure `docs/patterns.md` contains the full required evidence for all five patterns: problem, code before, AI prompt and answer, critique of unnecessary/risky output, final code and a folder-mapping table.
 
 # 4. Testing and Verification
 
@@ -109,9 +109,9 @@ The Biller Integration console capture records 70 tests, zero failures, zero err
 
 ## 4.2 Coverage
 
-The Student Brief requires **more than 70% line coverage on domain logic**, measured in the pipeline. Maryam is responsible for the JaCoCo configuration and coverage report; the CI workflow should publish the generated result.
+The Student Brief requires **more than 70% line coverage on domain logic**, measured in the pipeline. Hend is responsible for the JaCoCo configuration and coverage report; the CI workflow should publish the generated result.
 
-- **Domain logic line coverage:** `[MARYAM: INSERT VERIFIED JACOCO DOMAIN-LOGIC LINE-COVERAGE PERCENTAGE AND REPORT/CI RUN REFERENCE]`
+- **Domain logic line coverage:** `[HEND: INSERT VERIFIED JACOCO DOMAIN-LOGIC LINE-COVERAGE PERCENTAGE AND REPORT/CI RUN REFERENCE]`
 - **Required threshold:** Above 70% line coverage, as required by the Student Brief.
 
 ## 4.3 Hard-case Coverage
@@ -146,8 +146,8 @@ The GitHub Actions workflow in `.github/workflows/ci.yml` runs on pushes and pul
 | Build and tests        | Run `./mvnw -B verify`.                                                                                               |
 | Compose validation     | Run `docker compose config -q`.                                                                                       |
 | Container images       | Build the PayLink application image and mock-billers image.                                                           |
-| Coverage reporting     | JaCoCo/coverage reporting is assigned to Maryam and must be included in the final workflow evidence.                |
-| Main-branch deployment | Deployment to the local stack, health check and rollback are assigned to Hend; attach the completed run evidence. |
+| Coverage reporting     | JaCoCo/coverage reporting is assigned to Hend and must be included in the final workflow evidence.                |
+| Main-branch deployment | Deployment to the local stack, health check and rollback are assigned to Maryam; attach the completed run evidence. |
 
 ## 5.2 Local Stack
 
@@ -155,9 +155,9 @@ The README describes a two-command local setup: clone the repository and run `do
 
 ## 5.3 Deployment and Rollback Evidence
 
-- **Successful main-branch deployment run:** `[HEND: INSERT WORKFLOW RUN LINK/ID AND DATE]`
-- **Health-check result:** `[HEND: INSERT HEALTH-CHECK URL/RESULT FROM DEPLOYMENT]`
-- **Rollback procedure and verification:** `[HEND: INSERT EXACT ROLLBACK COMMAND/PROCEDURE AND CONFIRMATION]`
+- **Successful main-branch deployment run:** `[MARYAM: INSERT WORKFLOW RUN LINK/ID AND DATE]`
+- **Health-check result:** `[MARYAM: INSERT HEALTH-CHECK URL/RESULT FROM DEPLOYMENT]`
+- **Rollback procedure and verification:** `[MARYAM: INSERT EXACT ROLLBACK COMMAND/PROCEDURE AND CONFIRMATION]`
 
 ## 5.4 Deployment Options Comparison
 
@@ -167,7 +167,7 @@ The README describes a two-command local setup: clone the repository and run `do
 | Cloud virtual machine                                | Low-to-medium baseline cloud cost; instance, storage and network are billed.          | Vertical scaling is straightforward; horizontal scaling requires additional setup.  | Team manages OS, patching, runtime, monitoring, backups and recovery.                                                  |
 | Managed container service                            | Medium-to-high platform cost depending on service, replicas and managed dependencies. | Best support for horizontal scaling, rolling updates and service-level autoscaling. | Less infrastructure administration, but more platform configuration, service dependencies and possible vendor lock-in. |
 
-This comparison is qualitative and intended to satisfy the cost/scaling/risk decision framework. should replace relative cost bands with the selected providers and current estimated prices if the team has chosen specific cloud products.
+This comparison is qualitative and intended to satisfy the cost/scaling/risk decision framework. Maryam should replace relative cost bands with the selected providers and current estimated prices if the team has chosen specific cloud products.
 
 # 6. Performance and Quality Attributes
 
@@ -185,11 +185,11 @@ The plan is not evidence that the workload was executed. Insert the actual k6 ou
 
 | Performance metric | Required / planned value | Measured result                              |
 | ------------------ | -----------------------: | -------------------------------------------- |
-| Arrival rate       |      100 payments/second | `[HEND: INSERT ACHIEVED RPS]`            |
-| Duration           |               60 seconds | `[HEND: INSERT ACTUAL DURATION]`         |
-| Total requests     |                    6,000 | `[HEND: INSERT COMPLETED REQUEST COUNT]` |
-| p95 latency        |           Below 2,000 ms | `[HEND: INSERT MEASURED P95]`            |
-| HTTP failure rate  |                 Below 1% | `[HEND: INSERT MEASURED ERROR RATE]`     |
+| Arrival rate       |      100 payments/second | `[MARYAM: INSERT ACHIEVED RPS]`            |
+| Duration           |               60 seconds | `[MARYAM: INSERT ACTUAL DURATION]`         |
+| Total requests     |                    6,000 | `[MARYAM: INSERT COMPLETED REQUEST COUNT]` |
+| p95 latency        |           Below 2,000 ms | `[MARYAM: INSERT MEASURED P95]`            |
+| HTTP failure rate  |                 Below 1% | `[MARYAM: INSERT MEASURED ERROR RATE]`     |
 
 ## 6.2 Availability and Resilience
 
@@ -249,11 +249,11 @@ The submitted Phase 2 prompt log contains five entries: three marked Fixed, one 
 
 | Metric                    | Current repository snapshot |                                      Final update |
 | ------------------------- | --------------------------: | ------------------------------------------------: |
-| Phase 2 prompt entries    |                           5 | `[HEND: UPDATE AFTER FINAL PROMPT LOG EDITS]` |
-| Fixed                     |                           3 |                  `[HEND: UPDATE FINAL COUNT]` |
-| Rejected                  |                           1 |                  `[HEND: UPDATE FINAL COUNT]` |
-| Modified                  |                           1 |                  `[HEND: UPDATE FINAL COUNT]` |
-| Explicit Fixed + Rejected |                           4 |                  `[HEND: MUST BE AT LEAST 5]` |
+| Phase 2 prompt entries    |                           5 | `[MARYAM: UPDATE AFTER FINAL PROMPT LOG EDITS]` |
+| Fixed                     |                           3 |                  `[MARYAM: UPDATE FINAL COUNT]` |
+| Rejected                  |                           1 |                  `[MARYAM: UPDATE FINAL COUNT]` |
+| Modified                  |                           1 |                  `[MARYAM: UPDATE FINAL COUNT]` |
+| Explicit Fixed + Rejected |                           4 |                  `[MARYAM: MUST BE AT LEAST 5]` |
 
 ## 8.3 Lessons Learned
 
@@ -267,9 +267,9 @@ The submitted Phase 2 prompt log contains five entries: three marked Fixed, one 
 
 | Member                        | Contribution areas                                                                                                                                                                              |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Maryam Samy Abdelmoaty        | Swagger/OpenAPI documentation; JaCoCo and coverage reporting; Payment Tests; five-pattern catalogue and pattern review.                                                                         |
+| Hend Abdelrahman Abdelmotaleb | Swagger/OpenAPI documentation; JaCoCo and coverage reporting; Payment Tests; five-pattern catalogue and pattern review.                                                                         |
 | Selvana GadEl-rab Engil       | Biller Integration Tests; Reconciliation Tests; ADR-001/002/003; README; final report preparation.                                                                                              |
-| Hend Abdelrahman Abdelmotaleb | CI/CD; Notifications, RabbitMQ and related tests; Docker/Compose; deployment instructions; health check and rollback; k6 performance test; deployment comparison; quality analysis; prompt log. |
+| Maryam Samy Abdelmoaty | CI/CD; Notifications, RabbitMQ and related tests; Docker/Compose; deployment instructions; health check and rollback; k6 performance test; deployment comparison; quality analysis; prompt log. |
 | Malak Gamal Darder            | Final Git tag and tagged submission version.                                                                                                                                                    |
 
 The Phase 2 responsibility mapping above is the team's final allocation supplied for this report. The Student Brief requires the report to identify who led each area because roles rotate between phases.
@@ -284,8 +284,8 @@ Before producing the final tagged submission, the team must attach the measured 
 
 | Owner                 | Final evidence to insert / verify                                                                                                                                                               |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Maryam Samy Abdelmoaty** | OpenAPI/Swagger output or endpoint; JaCoCo domain-logic line coverage percentage and report; final five-pattern notes with AI critique; payment test result.                                    |
-| **Hend Abdelrahman Abdelmotaleb**   | Final CI run link; Docker image build and local deployment evidence; health-check result; rollback procedure and test; k6 result metrics; cloud comparison details; updated prompt-log metrics. |
+| **Hend Abdelrahman Abdelmotaleb** | OpenAPI/Swagger output or endpoint; JaCoCo domain-logic line coverage percentage and report; final five-pattern notes with AI critique; payment test result.                                    |
+| **Maryam Samy Abdelmoaty**   | Final CI run link; Docker image build and local deployment evidence; health-check result; rollback procedure and test; k6 result metrics; cloud comparison details; updated prompt-log metrics. |
 | **Malak Gamal Darder**  | Final Git tag name and commit SHA.                                                                                                                                                              |
 
 ---
