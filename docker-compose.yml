@@ -85,7 +85,9 @@ services:
     healthcheck:
       test:
         [
-          "CMD-SHELL",
+          "CMD",
+          "bash",
+          "-c",
           "exec 3<>/dev/tcp/localhost/9001 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q 200",
         ]
       interval: 5s
@@ -107,7 +109,9 @@ services:
     healthcheck:
       test:
         [
-          "CMD-SHELL",
+          "CMD",
+          "bash",
+          "-c",
           "exec 3<>/dev/tcp/localhost/9002 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q 200",
         ]
       interval: 5s
@@ -129,7 +133,9 @@ services:
     healthcheck:
       test:
         [
-          "CMD-SHELL",
+          "CMD",
+          "bash",
+          "-c",
           "exec 3<>/dev/tcp/localhost/9003 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q 200",
         ]
       interval: 5s
