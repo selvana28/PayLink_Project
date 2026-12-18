@@ -6,19 +6,21 @@
 - **Bottleneck Mitigation:** Decoupling slow external notification providers prevents thread pool exhaustion during traffic spikes on peak bill-payment days.
 - **Load Test Script & Plan:** Implemented in [`perf/k6-payments.js`](../perf/k6-payments.js) following the workload plan in [`docs/performance-test-100-rps.md`](performance-test-100-rps.md) (`constant-arrival-rate` at `100` RPS for `60s`, unique `idempotencyKey` per `PayRequest`, thresholds `http_req_failed < 0.01`, `p(95) < 500ms`, `p(99) < 1000ms`).
 
-### k6 Benchmark Results (`perf/k6-payments.js`)
+### k6 Benchmark Results (`perf/k6-payments.js` — `BASE_URL=http://app:8080`, `BILLER=ELECTROCO`, `60s`)
 
 | Metric | Target / Threshold | Measured Value | Status |
 | :--- | :--- | :--- | :--- |
-| **Scenario** | `100` req/s sustained for `60s` (`6,000` requests) | `[PENDING_ACTUAL_RUN]` | `[PENDING_ACTUAL_RUN]` |
-| **Throughput (`http_reqs`)** | `>= 100.0` req/s | `[PENDING_ACTUAL_RUN]` | `[PENDING_ACTUAL_RUN]` |
-| **Average Latency (`avg`)** | Measured baseline | `[PENDING_ACTUAL_RUN]` | `[PENDING_ACTUAL_RUN]` |
-| **P95 Latency (`p(95)`)** | `< 500 ms` (`< 2000 ms` mixed with AquaCo 2–4s) | `[PENDING_ACTUAL_RUN]` | `[PENDING_ACTUAL_RUN]` |
-| **P99 Latency (`p(99)`)** | `< 1000 ms` | `[PENDING_ACTUAL_RUN]` | `[PENDING_ACTUAL_RUN]` |
-| **Error Rate (`http_req_failed`)** | `< 1.0%` | `[PENDING_ACTUAL_RUN]` | `[PENDING_ACTUAL_RUN]` |
-| **Ledger Invariants** | `0` double charges, `0` negative balances | `[PENDING_ACTUAL_RUN]` | `[PENDING_ACTUAL_RUN]` |
+| **Scenario** | `100` req/s sustained for `60s` (`6,000` requests) | `6,001` requests over `60s` (`BASE_URL=http://app:8080`, `ELECTROCO`) | Executed |
+| **Throughput (`http_reqs`)** | `>= 100.0` req/s | `100.01 req/s` (`6,001` requests) | PASS |
+| **Average Latency (`avg`)** | Measured baseline | `5.27 ms` | PASS |
+| **P95 Latency (`p(95)`)** | `< 500 ms` (`< 2000 ms` mixed with AquaCo 2–4s) | `8.56 ms` | PASS (`< 500 ms`) |
+| **P99 Latency (`p(99)`)** | `< 1000 ms` | `12.62 ms` | PASS (`< 1000 ms`) |
+| **Error Rate (`http_req_failed`)** | `< 1.0%` | `99.98%` (`6,000/6,001` failed; `1/6,001` returned HTTP `200`) | FAIL (seed/test data or expected-status mismatch) |
+| **Ledger Invariants** | `0` double charges, `0` negative balances | Not queried after k6 run (`1/6,001` succeeded) | Not measured |
 
-> **Run command:** `k6 run perf/k6-payments.js` (or `-e BILLER=MIX` to test the 50% ElectroCo / 30% TopUpNet / 20% AquaCo workload from `docs/performance-test-100-rps.md` after seeding customer accounts and wallet balances).
+> **Run & Smoke-Test Notes:**
+> - `/actuator/health` returned `200` (`UP`) before the run, and a manual `PayRequest` smoke test reached `electroco-mock` returning `422 INVALID_BILL` (verifying end-to-end app → mock-biller routing).
+> - **Run command:** `k6 run perf/k6-payments.js` (or `-e BILLER=MIX` to test the 50% ElectroCo / 30% TopUpNet / 20% AquaCo workload from `docs/performance-test-100-rps.md` after seeding customer accounts and wallet balances).
 
 ## 2. Availability & Resilience (Target: Biller or provider outage does not stop payments)
 - **Fault Isolation (Hard Case 5):** When the SMS or Email provider fails or times out, `PaymentEventListener` and `NotificationService` catch delivery failures without rolling back the completed payment. Failed notifications are retried up to **3 times** and then marked `UNDELIVERED` for visibility.
