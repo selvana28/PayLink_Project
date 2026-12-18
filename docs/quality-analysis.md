@@ -4,6 +4,21 @@
 - **Architectural Support:** Core payment processing executes only essential synchronous operations (fraud checks, wallet hold, biller call, ledger update) and offloads non-critical post-payment tasks—such as SMS/Email notifications and downstream analytics—asynchronously via **RabbitMQ** (`PaymentEvent`).
 - **Database & Calculation Efficiency:** Fee calculations (`Strategy` pattern: Fixed 2.50 EGP, Percentage 1.5% min 1 EGP, Tiered 2/4 EGP, and configurable promotions) and commission calculations (40% of fee) use exact `BigDecimal` arithmetic in memory with lightweight database persistence, avoiding heavy locks on the critical path.
 - **Bottleneck Mitigation:** Decoupling slow external notification providers prevents thread pool exhaustion during traffic spikes on peak bill-payment days.
+- **Load Test Script & Plan:** Implemented in [`perf/k6-payments.js`](../perf/k6-payments.js) following the workload plan in [`docs/performance-test-100-rps.md`](performance-test-100-rps.md) (`constant-arrival-rate` at `100` RPS for `60s`, unique `idempotencyKey` per `PayRequest`, thresholds `http_req_failed < 0.01`, `p(95) < 500ms`, `p(99) < 1000ms`).
+
+### k6 Benchmark Results (`perf/k6-payments.js`)
+
+| Metric | Target / Threshold | Measured Value | Status |
+| :--- | :--- | :--- | :--- |
+| **Scenario** | `100` req/s sustained for `60s` (`6,000` requests) | `[PENDING_ACTUAL_RUN]` | `[PENDING_ACTUAL_RUN]` |
+| **Throughput (`http_reqs`)** | `>= 100.0` req/s | `[PENDING_ACTUAL_RUN]` | `[PENDING_ACTUAL_RUN]` |
+| **Average Latency (`avg`)** | Measured baseline | `[PENDING_ACTUAL_RUN]` | `[PENDING_ACTUAL_RUN]` |
+| **P95 Latency (`p(95)`)** | `< 500 ms` (`< 2000 ms` mixed with AquaCo 2–4s) | `[PENDING_ACTUAL_RUN]` | `[PENDING_ACTUAL_RUN]` |
+| **P99 Latency (`p(99)`)** | `< 1000 ms` | `[PENDING_ACTUAL_RUN]` | `[PENDING_ACTUAL_RUN]` |
+| **Error Rate (`http_req_failed`)** | `< 1.0%` | `[PENDING_ACTUAL_RUN]` | `[PENDING_ACTUAL_RUN]` |
+| **Ledger Invariants** | `0` double charges, `0` negative balances | `[PENDING_ACTUAL_RUN]` | `[PENDING_ACTUAL_RUN]` |
+
+> **Run command:** `k6 run perf/k6-payments.js` (or `-e BILLER=MIX` to test the 50% ElectroCo / 30% TopUpNet / 20% AquaCo workload from `docs/performance-test-100-rps.md` after seeding customer accounts and wallet balances).
 
 ## 2. Availability & Resilience (Target: Biller or provider outage does not stop payments)
 - **Fault Isolation (Hard Case 5):** When the SMS or Email provider fails or times out, `PaymentEventListener` and `NotificationService` catch delivery failures without rolling back the completed payment. Failed notifications are retried up to **3 times** and then marked `UNDELIVERED` for visibility.
