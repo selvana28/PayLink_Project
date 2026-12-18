@@ -8,7 +8,7 @@ RUN sed -i 's/\r$//' mvnw && chmod +x mvnw
 RUN ./mvnw -B -DskipTests dependency:go-offline
 
 COPY src ./src
-RUN ./mvnw -B -DskipTests package
+RUN ./mvnw -B -DskipTests package && rm -f target/*.jar.original
 
 # --- Runtime stage ---
 FROM eclipse-temurin:21-jre

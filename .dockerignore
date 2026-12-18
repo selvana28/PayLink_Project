@@ -4,6 +4,8 @@ target/
 .vscode/
 .idea/
 .env
+docs/
+README.md
 *.log
 .DS_Store
 Thumbs.db
