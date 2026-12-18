@@ -14,12 +14,22 @@ jobs:
         image: postgres:16-alpine
         env:
           POSTGRES_DB: paylink
-          POSTGRES_USER: paylink
-          POSTGRES_PASSWORD: change_me
+          POSTGRES_USER: paylink_user
+          POSTGRES_PASSWORD: paylink_pass
         ports:
           - 5432:5432
         options: >-
-          --health-cmd="pg_isready -U paylink -d paylink"
+          --health-cmd="pg_isready -U paylink_user -d paylink"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+      rabbitmq:
+        image: rabbitmq:3.13-management-alpine
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd="rabbitmq-diagnostics -q ping"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=10
@@ -38,15 +48,102 @@ jobs:
       - name: Make Maven wrapper executable
         run: chmod +x mvnw
 
+      - name: Lint source code with Checkstyle
+        run: >-
+          ./mvnw -B
+          org.apache.maven.plugins:maven-checkstyle-plugin:3.6.0:check
+          -Dcheckstyle.config.location=.github/checkstyle.xml
+
       - name: Run tests and verify build
         env:
           SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/paylink
-          SPRING_DATASOURCE_USERNAME: paylink
-          SPRING_DATASOURCE_PASSWORD: change_me
+          SPRING_DATASOURCE_USERNAME: paylink_user
+          SPRING_DATASOURCE_PASSWORD: paylink_pass
         run: ./mvnw -B verify
 
-      - name: Validate Docker Compose and build image
+      - name: Verify domain coverage threshold (>= 70% when JaCoCo report is present)
         run: |
-          docker compose config -q
+          JACOCO_XML="target/site/jacoco/jacoco.xml"
+          if [ ! -f "$JACOCO_XML" ]; then
+            echo "JaCoCo XML report not generated yet (configured by Person 1 in pom.xml). Skipping XML gate until JaCoCo is merged."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          tree = ET.parse("target/site/jacoco/jacoco.xml")
+          root = tree.getroot()
+          covered = 0
+          missed = 0
+          for pkg in root.findall("package"):
+              name = pkg.attrib.get("name", "")
+              if name.startswith("com/paylnk/paylink/service") or name.startswith("com/paylnk/paylink/biller") or name.startswith("com/paylnk/paylink/domain"):
+                  for counter in pkg.findall("counter"):
+                      if counter.attrib.get("type") == "LINE":
+                          covered += int(counter.attrib["covered"])
+                          missed += int(counter.attrib["missed"])
+          total = covered + missed
+          if total == 0:
+              print("No domain line counters found in jacoco.xml")
+              sys.exit(1)
+          pct = (covered / total) * 100.0
+          print(f"Domain line coverage: {pct:.2f}% ({covered}/{total})")
+          if pct < 70.0:
+              print("Coverage is below required 70.00% threshold")
+              sys.exit(1)
+          PY
+
+      - name: Upload JaCoCo coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-coverage-report
+          path: target/site/jacoco/
+          if-no-files-found: ignore
+
+      - name: Validate Docker Compose and build images
+        run: |
+          docker compose config --quiet
           docker build -t paylink:ci .
           docker build -f mock-billers/Dockerfile -t paylink-mock-billers:ci .
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    # Switch to `self-hosted` when deploying directly to a team laptop runner.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare environment file
+        run: cp -n .env.example .env || true
+
+      - name: Tag previous app image for rollback (if present)
+        run: |
+          if docker image inspect paylink_project-app:latest >/dev/null 2>&1; then
+            docker tag paylink_project-app:latest paylink_project-app:rollback
+          fi
+
+      - name: Deploy stack locally with Docker Compose
+        run: docker compose up -d --build
+
+      - name: Run health check and rollback on failure
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/actuator/health | grep -q '"status":"UP"'; then
+              echo "Health check passed!"
+              docker compose ps
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Health check failed — rolling back if rollback image exists"
+          if docker image inspect paylink_project-app:rollback >/dev/null 2>&1; then
+            docker tag paylink_project-app:rollback paylink_project-app:latest
+            docker compose up -d --no-build app
+          else
+            docker compose logs --tail=50 app
+          fi
+          exit 1
